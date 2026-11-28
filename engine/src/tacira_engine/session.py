@@ -7,6 +7,7 @@ import numpy as np
 from .lexicon import Lexicon
 from .postprocess import Composer, Replacements, is_hallucination
 from .segmenter import SAMPLE_RATE, Segmenter, SegmenterConfig
+from .snippets import Snippets, spoken_snippet
 from .transcriber import COMMANDS_HINT, build_prompt
 
 PROFILES = ("medizin", "allgemein")
@@ -24,15 +25,25 @@ def _as_command(text: str) -> str:
 class Session:
     def __init__(self, transcriber, vad: Callable[[np.ndarray], float], replacements: Replacements | None = None,
                  segmenter_config: SegmenterConfig | None = None, lexicon: Lexicon | None = None,
-                 user_lexicon: Lexicon | None = None):
+                 user_lexicon: Lexicon | None = None, snippets: Snippets | None = None):
         """lexicon: everything for the medical profile (bundled + user); user_lexicon: the user's own terms,
         the only ones the general profile corrects towards."""
         self.transcriber, self.vad = transcriber, vad
         self.replacements = replacements or Replacements()
+        self.segmenter_config = segmenter_config
+        self.update(lexicon, user_lexicon, replacements, snippets)
+        self.restart()
+
+    def update(self, lexicon: Lexicon | None = None, user_lexicon: Lexicon | None = None,
+               replacements: Replacements | None = None, snippets: Snippets | None = None) -> None:
+        """New vocabulary, replacements or snippets from disk; takes effect for the running dictation."""
         self.user_lexicon = user_lexicon or Lexicon([])
         self.medical_lexicon = lexicon or Lexicon([])
-        self.segmenter_config = segmenter_config
-        self.restart()
+        if replacements is not None:
+            self.replacements = replacements
+        self.snippets = snippets or Snippets()
+        if hasattr(self, "profile"):
+            self._apply_profile()
 
     def restart(self, context: str = "", profile: str = "medizin", punctuation: str = "auto") -> None:
         if profile not in PROFILES:
@@ -40,7 +51,11 @@ class Session:
         self.composer = Composer(context, punctuation)  # validates punctuation
         self.segmenter = Segmenter(self.vad, self.segmenter_config)
         self.profile = profile
-        if profile == "medizin":
+        self._apply_profile()
+        self._quiet_s = 0.0
+
+    def _apply_profile(self) -> None:
+        if self.profile == "medizin":
             self.lexicon = self.medical_lexicon
             self._head = "Medizinisches Diktat " + COMMANDS_HINT
             self._terms = self.user_lexicon.prompt_terms(250) + self.medical_lexicon.prompt_terms(150)
@@ -48,7 +63,6 @@ class Session:
             self.lexicon = self.user_lexicon
             self._head = "Diktat " + COMMANDS_HINT
             self._terms = self.user_lexicon.prompt_terms(400)
-        self._quiet_s = 0.0
 
     def _prompt(self) -> str:
         return build_prompt(self._head, self._terms, self.composer.tail(200))
@@ -106,5 +120,11 @@ class Session:
             return [{"type": "undo", "chars": self.composer.undo()}]
         if cmd in MIC_OFF:
             return [{"type": "command", "name": "mic_off"}]
+        wanted = spoken_snippet(r.text)
+        if wanted is not None:
+            name = self.snippets.find(wanted)
+            if name is None:
+                return [{"type": "error", "message": f"Textbaustein „{wanted}“ nicht gefunden"}]
+            return [{"type": "final", "text": self.composer.insert(self.snippets.get(name)), "raw": r.text}]
         text = self.composer.compose(self.replacements.apply(self.lexicon.correct(r.text)))
         return [{"type": "final", "text": text, "raw": r.text}] if text else [{"type": "discard"}]

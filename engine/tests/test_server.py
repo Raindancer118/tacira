@@ -99,3 +99,11 @@ def test_bad_profile_reports_error():
         await ws.send(json.dumps({"type": "start", "profile": "kochen"}))
         assert "kochen" in (await collect(ws, "error"))[-1]["message"]
     run_server_test(t)
+
+
+def test_reload_is_acknowledged():
+    async def t(ws):
+        await collect(ws, "ready")
+        await ws.send(json.dumps({"type": "reload"}))
+        assert (await collect(ws, "reloaded"))[-1]["type"] == "reloaded"
+    run_server_test(t)

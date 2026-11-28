@@ -216,6 +216,21 @@ class Composer:
         self._pending = hold
         return lead + piece
 
+    def insert(self, text: str) -> str:
+        """Inserts text verbatim (snippets): only spacing and the held period are handled."""
+        lead = ""
+        if self._pending:
+            lead = self._pending
+            self._append_to_last(lead)
+            self._pending = ""
+        prev = self._text
+        piece = text
+        if prev and not prev.endswith(("\n", " ")) and piece[:1] not in tuple(_CLOSING + "\n "):
+            piece = " " + piece
+        self._text += piece
+        self._history.append(len(piece))
+        return lead + piece
+
     def flush(self) -> str:
         """Types a held period once it is clear nothing follows (stop or a longer silence)."""
         if not self._pending:

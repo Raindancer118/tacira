@@ -1,7 +1,8 @@
 """Local WebSocket server. Binary frames are 16 kHz mono int16 PCM; text frames are JSON control messages.
 
-client -> engine: {"type": "start", "context": "...", "profile": "medizin|allgemein", "punctuation": "auto|spoken"} | {"type": "stop"} | {"type": "ping"} | <pcm bytes>
-engine -> client: ready | speech | partial | final | undo | command | discard | stopped | pong | error
+client -> engine: {"type": "start", "context": "...", "profile": "medizin|allgemein", "punctuation": "auto|spoken"}
+                  | {"type": "reload"} (vocabulary, replacements and snippets from disk) | {"type": "stop"} | {"type": "ping"} | <pcm bytes>
+engine -> client: ready | speech | partial | final | undo | command | discard | stopped | reloaded | pong | error
 """
 import argparse
 import asyncio
@@ -18,6 +19,7 @@ from .lexicon import Lexicon
 from .postprocess import Replacements
 from .segmenter import SegmenterConfig
 from .session import Session
+from .snippets import Snippets
 
 log = logging.getLogger("tacira")
 
@@ -26,15 +28,21 @@ class Engine:
     """Shared models; one Session per connection. The model lock keeps GPU calls serial."""
 
     def __init__(self, transcriber, vad_factory, replacements=None, lexicon=None, segmenter_config=None,
-                 user_lexicon=None):
+                 user_lexicon=None, snippets=None, loader=None):
+        """loader: callable returning (lexicon, user_lexicon, replacements, snippets) from disk, for reload."""
         self.transcriber, self.vad_factory = transcriber, vad_factory
         self.replacements, self.lexicon, self.user_lexicon = replacements, lexicon, user_lexicon
+        self.snippets, self.loader = snippets, loader
         self.segmenter_config = segmenter_config
         self.lock = threading.Lock()
 
     def session(self) -> Session:
         return Session(_Locked(self.transcriber, self.lock), self.vad_factory(), self.replacements,
-                       self.segmenter_config, self.lexicon, self.user_lexicon)
+                       self.segmenter_config, self.lexicon, self.user_lexicon, self.snippets)
+
+    def reload(self) -> None:
+        if self.loader:
+            self.lexicon, self.user_lexicon, self.replacements, self.snippets = self.loader()
 
 
 class _Locked:
@@ -73,6 +81,10 @@ async def handle(engine: Engine, ws):
             elif kind == "stop":
                 await send(await asyncio.to_thread(session.stop))
                 await ws.send(json.dumps({"type": "stopped"}))
+            elif kind == "reload":
+                await asyncio.to_thread(engine.reload)
+                session.update(engine.lexicon, engine.user_lexicon, engine.replacements, engine.snippets)
+                await ws.send(json.dumps({"type": "reloaded"}))
 
     task = asyncio.create_task(worker())
     await ws.send(json.dumps({"type": "ready", "version": version("tacira-engine")}))
@@ -95,6 +107,8 @@ async def handle(engine: Engine, ws):
                 }))
             elif kind == "stop":
                 await inbox.put(("stop", None))
+            elif kind == "reload":
+                await inbox.put(("reload", None))
             elif kind == "ping":
                 await ws.send(json.dumps({"type": "pong"}))
             else:
@@ -114,13 +128,17 @@ def build_engine(settings: Settings) -> Engine:
     from . import recognizers
     from .vad import SileroFrameVad
 
-    user_lexicon = Lexicon.from_file(Path(settings.vocabulary_file))
-    lexicon = Lexicon.bundled().merged(user_lexicon)
-    replacements = Replacements.parse(Path(settings.replacements_file).read_text(encoding="utf-8")) \
-        if Path(settings.replacements_file).exists() else Replacements()
+    def load():
+        user_lexicon = Lexicon.from_file(Path(settings.vocabulary_file))
+        replacements = Replacements.parse(Path(settings.replacements_file).read_text(encoding="utf-8")) \
+            if Path(settings.replacements_file).exists() else Replacements()
+        snippets = Snippets.from_file(Path(settings.snippets_file))
+        return Lexicon.bundled().merged(user_lexicon), user_lexicon, replacements, snippets
+
+    lexicon, user_lexicon, replacements, snippets = load()
     transcriber = recognizers.build(settings)
     return Engine(transcriber, SileroFrameVad, replacements, lexicon,
-                  SegmenterConfig(end_silence_ms=settings.end_silence_ms), user_lexicon)
+                  SegmenterConfig(end_silence_ms=settings.end_silence_ms), user_lexicon, snippets, load)
 
 
 def main() -> None:

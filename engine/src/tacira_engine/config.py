@@ -19,6 +19,7 @@ class Settings:
     port: int = 47615
     vocabulary_file: str = str(CONFIG_DIR / "vocabulary.txt")
     replacements_file: str = str(CONFIG_DIR / "replacements.txt")
+    snippets_file: str = str(CONFIG_DIR / "bausteine.txt")
     end_silence_ms: int = 700
 
     @classmethod

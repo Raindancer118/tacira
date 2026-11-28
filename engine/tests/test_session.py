@@ -31,9 +31,10 @@ def run(session, *chunks):
     return out
 
 
-def make(finals, lexicon=None, **kw):
+def make(finals, lexicon=None, snippets=None, **kw):
     t = ScriptedTranscriber(finals)
-    s = Session(t, fake_vad, Replacements.parse(kw.pop("replacements", "")), SegmenterConfig(**kw), lexicon)
+    s = Session(t, fake_vad, Replacements.parse(kw.pop("replacements", "")), SegmenterConfig(**kw), lexicon,
+                snippets=snippets)
     return s, t
 
 
@@ -167,3 +168,32 @@ def test_unknown_profile_or_punctuation_is_rejected():
         s.restart(profile="kochen")
     with pytest.raises(ValueError):
         s.restart(punctuation="laut")
+
+
+def test_snippet_is_inserted_literally():
+    from tacira_engine.snippets import Snippets
+    sn = Snippets.parse("# Knie MRT\nKniegelenk rechts: Kein Erguss.\nMenisken intakt.")
+    s, _ = make(["Befund Doppelpunkt", "Baustein Knie MRT."], snippets=sn)
+    assert typed(run(s, utterance(), utterance())) == "Befund: Kniegelenk rechts: Kein Erguss.\nMenisken intakt."
+
+
+def test_snippet_can_be_undone():
+    from tacira_engine.snippets import Snippets
+    sn = Snippets.parse("# Gruss\nMit freundlichen Grüßen")
+    s, _ = make(["Textbaustein Gruß.", "Streich das."], snippets=sn)
+    ev = run(s, utterance(), utterance())
+    assert ev[-1] == {"type": "undo", "chars": len("Mit freundlichen Grüßen")}
+
+
+def test_unknown_snippet_reports_error():
+    s, _ = make(["Baustein Leber."])
+    ev = run(s, utterance())
+    assert ev[-1]["type"] == "error"
+    assert "Leber" in ev[-1]["message"]
+
+
+def test_update_resources_applies_to_running_session():
+    from tacira_engine.lexicon import Lexicon
+    s, _ = make(["Therapie mit Pantobrazol Punkt"])
+    s.update(lexicon=Lexicon(["Pantoprazol"]), user_lexicon=Lexicon([]))
+    assert typed(run(s, utterance())) == "Therapie mit Pantoprazol."
