@@ -1,0 +1,84 @@
+import asyncio
+import json
+
+import numpy as np
+import websockets
+
+from dictum_engine.server import Engine, serve
+from tests.test_segmenter import fake_vad, frames
+from tests.test_session import ScriptedTranscriber
+
+
+def pcm(audio: np.ndarray) -> bytes:
+    return (audio * 32767).astype("<i2").tobytes()
+
+
+async def collect(ws, until, timeout=5.0):
+    out = []
+    while True:
+        msg = json.loads(await asyncio.wait_for(ws.recv(), timeout))
+        out.append(msg)
+        if msg["type"] == until:
+            return out
+
+
+def run_server_test(test):
+    async def main():
+        engine = Engine(ScriptedTranscriber(["Der Patient kommt Punkt", "Zweiter Satz"]), lambda: fake_vad)
+        server = await serve(engine, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        try:
+            async with websockets.connect(f"ws://127.0.0.1:{port}") as ws:
+                await test(ws)
+        finally:
+            server.close()
+            await server.wait_closed()
+    asyncio.run(main())
+
+
+def test_handshake_reports_ready():
+    async def t(ws):
+        hello = json.loads(await ws.recv())
+        assert hello["type"] == "ready"
+        assert hello["version"]
+    run_server_test(t)
+
+
+def test_audio_round_trip():
+    async def t(ws):
+        await collect(ws, "ready")
+        await ws.send(json.dumps({"type": "start", "context": ""}))
+        await ws.send(pcm(np.concatenate([frames(1.0, True), frames(1.0, False)])))
+        events = await collect(ws, "final")
+        assert events[0]["type"] == "speech"
+        assert events[-1]["text"] == "Der Patient kommt."
+    run_server_test(t)
+
+
+def test_stop_flushes_and_acknowledges():
+    async def t(ws):
+        await collect(ws, "ready")
+        await ws.send(json.dumps({"type": "start"}))
+        await ws.send(pcm(frames(1.0, True)))
+        await ws.send(json.dumps({"type": "stop"}))
+        events = await collect(ws, "stopped")
+        assert [e["text"] for e in events if e["type"] == "final"] == ["Der Patient kommt."]
+    run_server_test(t)
+
+
+def test_audio_before_start_starts_implicitly():
+    async def t(ws):
+        await collect(ws, "ready")
+        await ws.send(pcm(np.concatenate([frames(1.0, True), frames(1.0, False)])))
+        assert (await collect(ws, "final"))[-1]["text"] == "Der Patient kommt."
+    run_server_test(t)
+
+
+def test_bad_message_reports_error_and_keeps_connection():
+    async def t(ws):
+        await collect(ws, "ready")
+        await ws.send("kein json")
+        assert (await collect(ws, "error"))[-1]["message"]
+        await ws.send(json.dumps({"type": "ping"}))
+        assert (await collect(ws, "pong"))[-1]["type"] == "pong"
+    run_server_test(t)

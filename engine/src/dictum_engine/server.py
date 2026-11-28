@@ -1,0 +1,144 @@
+"""Local WebSocket server. Binary frames are 16 kHz mono int16 PCM; text frames are JSON control messages.
+
+client -> engine: {"type": "start", "context": "..."} | {"type": "stop"} | {"type": "ping"} | <pcm bytes>
+engine -> client: ready | speech | partial | final | undo | command | discard | stopped | pong | error
+"""
+import argparse
+import asyncio
+import json
+import logging
+import threading
+from importlib.metadata import version
+from pathlib import Path
+
+import websockets
+
+from .config import Settings
+from .lexicon import Lexicon
+from .postprocess import Replacements
+from .segmenter import SegmenterConfig
+from .session import Session
+
+log = logging.getLogger("dictum")
+
+
+class Engine:
+    """Shared models; one Session per connection. The model lock keeps GPU calls serial."""
+
+    def __init__(self, transcriber, vad_factory, replacements=None, lexicon=None, segmenter_config=None):
+        self.transcriber, self.vad_factory = transcriber, vad_factory
+        self.replacements, self.lexicon = replacements, lexicon
+        self.segmenter_config = segmenter_config
+        self.lock = threading.Lock()
+
+    def session(self) -> Session:
+        return Session(_Locked(self.transcriber, self.lock), self.vad_factory(), self.replacements,
+                       self.segmenter_config, self.lexicon)
+
+
+class _Locked:
+    def __init__(self, inner, lock):
+        self.inner, self.lock = inner, lock
+
+    def transcribe(self, *a, **kw):
+        with self.lock:
+            return self.inner.transcribe(*a, **kw)
+
+
+async def handle(engine: Engine, ws):
+    session = engine.session()
+    inbox: asyncio.Queue = asyncio.Queue()
+
+    async def send(events):
+        for ev in events:
+            if ev["type"] != "discard":
+                await ws.send(json.dumps(ev, ensure_ascii=False))
+
+    async def worker():
+        while True:
+            msg = await inbox.get()
+            if msg is None:
+                return
+            kind, payload = msg
+            if kind == "audio":
+                # under backlog the preview is pointless; finals still go through in order
+                partials = inbox.qsize() == 0
+                await send(await asyncio.to_thread(session.on_audio, payload, partials))
+            elif kind == "start":
+                session.restart(payload)
+            elif kind == "stop":
+                await send(await asyncio.to_thread(session.stop))
+                await ws.send(json.dumps({"type": "stopped"}))
+
+    task = asyncio.create_task(worker())
+    await ws.send(json.dumps({"type": "ready", "version": version("dictum-engine")}))
+    try:
+        async for raw in ws:
+            if isinstance(raw, bytes):
+                await inbox.put(("audio", Session.pcm_to_float(raw)))
+                continue
+            try:
+                msg = json.loads(raw)
+                kind = msg["type"]
+            except (ValueError, KeyError, TypeError) as e:
+                await ws.send(json.dumps({"type": "error", "message": f"bad message: {e}"}))
+                continue
+            if kind == "start":
+                await inbox.put(("start", str(msg.get("context", ""))))
+            elif kind == "stop":
+                await inbox.put(("stop", None))
+            elif kind == "ping":
+                await ws.send(json.dumps({"type": "pong"}))
+            else:
+                await ws.send(json.dumps({"type": "error", "message": f"unknown type {kind!r}"}))
+    except websockets.ConnectionClosed:
+        pass
+    finally:
+        await inbox.put(None)
+        await task
+
+
+async def serve(engine: Engine, host: str, port: int):
+    return await websockets.serve(lambda ws: handle(engine, ws), host, port, max_size=2 ** 22)
+
+
+def build_engine(settings: Settings) -> Engine:
+    from . import recognizers
+    from .vad import SileroFrameVad
+
+    user_lexicon = Lexicon.from_file(Path(settings.vocabulary_file))
+    lexicon = Lexicon.bundled().merged(user_lexicon)
+    replacements = Replacements.parse(Path(settings.replacements_file).read_text(encoding="utf-8")) \
+        if Path(settings.replacements_file).exists() else Replacements()
+    # the user's own terms come first in the Whisper prompt, the bundled list fills the rest
+    vocabulary = user_lexicon.prompt_terms(250) + Lexicon.bundled().prompt_terms(150)
+    transcriber = recognizers.build(settings, vocabulary)
+    return Engine(transcriber, SileroFrameVad, replacements, lexicon,
+                  SegmenterConfig(end_silence_ms=settings.end_silence_ms))
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="dictum-engine", description="Local speech recognition for live dictation.")
+    ap.add_argument("--config", type=Path, help="config.toml (default ~/.config/dictum/config.toml)")
+    ap.add_argument("--port", type=int)
+    ap.add_argument("--recognizer", choices=["auto", "hybrid", "whisper", "parakeet"])
+    ap.add_argument("-v", "--verbose", action="store_true")
+    a = ap.parse_args()
+    logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    settings = Settings.load(a.config)
+    if a.port:
+        settings.port = a.port
+    if a.recognizer:
+        settings.recognizer = a.recognizer
+
+    async def run():
+        engine = await asyncio.to_thread(build_engine, settings)
+        server = await serve(engine, settings.host, settings.port)
+        log.info("listening on ws://%s:%d", settings.host, settings.port)
+        await server.wait_closed()
+
+    try:
+        asyncio.run(run())
+    except KeyboardInterrupt:
+        pass

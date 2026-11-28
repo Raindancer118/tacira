@@ -1,0 +1,112 @@
+"""Recognizer back ends. Parakeet is fast enough for live previews on any CPU; Whisper takes a vocabulary prompt."""
+import logging
+import re
+from difflib import SequenceMatcher
+
+import numpy as np
+from rapidfuzz import fuzz
+
+from .transcriber import Result
+
+log = logging.getLogger(__name__)
+
+PARAKEET = "nemo-parakeet-tdt-0.6b-v3"
+
+
+class ParakeetRecognizer:
+    def __init__(self, model: str = PARAKEET, path: str | None = None):
+        import onnx_asr
+
+        self.model = onnx_asr.load_model(model, path, quantization="int8")
+        log.info("parakeet loaded")
+
+    def transcribe(self, audio: np.ndarray, prompt: str = "", final: bool = True) -> Result:
+        return Result(drop_trailing_fragment(self.model.recognize(audio.astype(np.float32, copy=False)).strip()))
+
+
+SHORT_WORDS = {"ja", "zu", "um", "so", "da", "es", "er", "an", "am", "im", "in", "ob", "wo", "du", "ab", "eh", "ok",
+               "li", "re", "mg", "ml", "kg", "cm", "mm", "nein", "i", "o"}
+
+
+def drop_trailing_fragment(text: str) -> str:
+    """Parakeet sometimes appends a stray syllable ("... Cholezystolithiasis. Uc") after the last sentence."""
+    m = re.search(r"([.?!])\s+(\w{1,2})[.?!]?$", text)
+    if m and m.group(2).lower() not in SHORT_WORDS and not m.group(2).isdigit():
+        return text[:m.start() + 1]
+    return text
+
+
+def _norm(word: str) -> str:
+    return re.sub(r"[^\w]", "", word.lower())
+
+
+def _real_words(words: list[str]) -> list[str]:
+    # Parakeet sometimes trails off into fragments like "Uc"; those are not missing words
+    return [w for w in words if len(_norm(w)) >= 3 or _norm(w).isdigit()]
+
+
+def fill_gaps(accurate: str, backup: str) -> str:
+    """Whisper (accurate) now and then drops whole words. Words only the backup heard are inserted
+    where they belong; where both heard something, the accurate spelling wins."""
+    a, b = accurate.split(), backup.split()
+    if not a:
+        return backup
+    if not b:
+        return accurate
+    out = []
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, [_norm(w) for w in a], [_norm(w) for w in b],
+                                               autojunk=False).get_opcodes():
+        if op == "insert":
+            out += _real_words(b[j1:j2])
+        elif op == "replace" and (j2 - j1) > (i2 - i1):
+            # more backup words than accurate ones: keep the accurate words, add backup words that
+            # match none of them (a misspelled term split in two is not a gap)
+            joined = "".join(_norm(w) for w in a[i1:i2])
+            extra = _real_words([w for w in b[j1:j2] if fuzz.partial_ratio(_norm(w), joined) < 70])
+            out += extra + a[i1:i2] if i1 == 0 else a[i1:i2] + extra
+        else:
+            out += a[i1:i2]
+    return " ".join(out)
+
+
+class HybridRecognizer:
+    """Cheap model for the running preview, accurate model for the text that gets typed,
+    cross-checked against the cheap one so nothing spoken gets lost."""
+
+    def __init__(self, preview, final):
+        self.preview, self.final = preview, final
+
+    def transcribe(self, audio: np.ndarray, prompt: str = "", final: bool = True) -> Result:
+        if not final:
+            return self.preview.transcribe(audio, prompt, False)
+        r = self.final.transcribe(audio, prompt, True)
+        backup = self.preview.transcribe(audio, prompt, True)
+        if r.probably_noise and not backup.text:
+            return r
+        return Result(fill_gaps(r.text, backup.text), r.no_speech_prob, r.avg_logprob)
+
+
+def cuda_available() -> bool:
+    try:
+        import ctranslate2
+
+        return ctranslate2.get_cuda_device_count() > 0
+    except Exception:  # broken driver installs raise all sorts of things
+        return False
+
+
+def build(settings, vocabulary: list[str]):
+    choice = settings.recognizer
+    if choice == "auto":
+        choice = "hybrid" if cuda_available() else "parakeet"
+    log.info("recognizer: %s", choice)
+    if choice == "parakeet":
+        return ParakeetRecognizer()
+    from .transcriber import Transcriber
+
+    whisper = Transcriber(settings.model, settings.device, settings.compute_type, settings.language, vocabulary)
+    if choice == "whisper":
+        return whisper
+    if choice == "hybrid":
+        return HybridRecognizer(ParakeetRecognizer(), whisper)
+    raise ValueError(f"unknown recognizer {settings.recognizer!r} (auto, hybrid, whisper, parakeet)")

@@ -1,0 +1,60 @@
+import pytest
+
+from dictum_engine.recognizers import HybridRecognizer, drop_trailing_fragment, fill_gaps
+from dictum_engine.transcriber import Result
+
+
+@pytest.mark.parametrize("accurate, backup, expected", [
+    # Whisper dropped the first word
+    ("Doppelpunkt, Verdacht auf Cholezystolithiasis, Punkt.",
+     "Diagnose. Doppelpunkt. Verdacht auf Kolezostoliciasis.",
+     "Diagnose. Doppelpunkt, Verdacht auf Cholezystolithiasis, Punkt."),
+    # dropped in the middle
+    ("Der Patient kommt mit Fieber.", "Der Patient kommt heute mit Fieber.", "Der Patient kommt heute mit Fieber."),
+    # dropped at the end
+    ("Therapie mit Ibuprofen", "Therapie mit Ibuprofen dreimal täglich", "Therapie mit Ibuprofen dreimal täglich"),
+    # different spelling of the same word is not a gap
+    ("Verdacht auf Cholezystolithiasis.", "Verdacht auf Kolezostoliciasis.", "Verdacht auf Cholezystolithiasis."),
+    ("Im EKG Sinusrhythmus", "Im EKG Sinus Hötmus", "Im EKG Sinusrhythmus"),
+    # backup trails off into a fragment
+    ("Verdacht auf Cholezystolithiasis.", "Verdacht auf Kolezostoliciasis. Uc", "Verdacht auf Cholezystolithiasis."),
+    # identical
+    ("Alles gut.", "Alles gut.", "Alles gut."),
+    # backup empty
+    ("Alles gut.", "", "Alles gut."),
+    # accurate empty: trust the backup
+    ("", "Alles gut.", "Alles gut."),
+])
+def test_fill_gaps(accurate, backup, expected):
+    assert fill_gaps(accurate, backup) == expected
+
+
+class Fixed:
+    def __init__(self, text):
+        self.text, self.calls = text, 0
+
+    def transcribe(self, audio, prompt="", final=True):
+        self.calls += 1
+        return Result(self.text)
+
+
+def test_hybrid_uses_preview_model_for_partials_only():
+    fast, slow = Fixed("schnell"), Fixed("genau")
+    h = HybridRecognizer(fast, slow)
+    assert h.transcribe(None, final=False).text == "schnell"
+    assert slow.calls == 0
+
+
+def test_hybrid_final_fills_gaps_from_preview_model():
+    h = HybridRecognizer(Fixed("Der Patient kommt heute"), Fixed("Patient kommt heute"))
+    assert h.transcribe(None, final=True).text == "Der Patient kommt heute"
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Verdacht auf Cholezystolithiasis. Uc", "Verdacht auf Cholezystolithiasis."),
+    ("Wie geht es? Ja.", "Wie geht es? Ja."),
+    ("Dosis erhöht. 5", "Dosis erhöht. 5"),
+    ("Alles gut", "Alles gut"),
+])
+def test_drop_trailing_fragment(text, expected):
+    assert drop_trailing_fragment(text) == expected
