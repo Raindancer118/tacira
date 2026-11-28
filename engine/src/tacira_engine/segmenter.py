@@ -20,8 +20,8 @@ class SegmenterConfig:
     partial_interval_ms: int = 500
     # long dictation without a real pause: from soft_max_s on, a breath is enough to close the utterance,
     # so text arrives sooner and the live preview stays short
-    soft_max_s: float = 8.0
-    breath_ms: int = 250
+    soft_max_s: float = 10.0
+    breath_ms: int = 350
     max_utterance_s: float = 25.0
 
 

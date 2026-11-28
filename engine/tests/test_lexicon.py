@@ -70,3 +70,11 @@ def test_bundled_lexicon_handles_its_own_multi_word_terms():
     lex = Lexicon.bundled()
     for term in [t for t in lex.terms if " " in t]:
         assert lex.correct(term) == term
+
+
+def test_join_even_when_one_part_is_a_known_word():
+    lex = Lexicon(["Myokard", "Myokardinfarkt"])
+    assert lex.correct("Myokard Infarkt") == "Myokardinfarkt"
+    assert lex.correct("Z. n. Myokard-Infarkt") == "Z. n. Myokardinfarkt"
+    # with a known part only exact compounds: never flip the meaning
+    assert lex.correct("Myokard intakt") == "Myokard intakt"

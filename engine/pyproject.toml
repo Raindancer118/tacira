@@ -24,6 +24,7 @@ cuda = [
     "nvidia-cudnn-cu12>=9.5,<9.28",
 ]
 bench = [
+    "num2words>=0.5.14",
     "pyarrow>=26.0.1",
     "soundfile>=0.14.0",
 ]

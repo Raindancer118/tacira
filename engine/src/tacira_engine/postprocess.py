@@ -53,12 +53,39 @@ def _command_text(m: re.Match) -> tuple[str, str]:
 
 
 def _is_noun(prefix: str) -> bool:
-    words = re.findall(r"\w+", prefix.lower())[-2:]
+    """Is a following "Punkt"/"Komma" the noun ("der wichtigste Punkt") rather than the command?"""
+    words = re.findall(r"\w+", prefix)[-2:]
     if not words:
         return False
-    if words[-1] in DETERMINERS:
+    if words[-1].lower() in DETERMINERS:
         return True
-    return len(words) == 2 and words[0] in DETERMINERS and words[1].endswith(("e", "er", "en", "em", "es"))
+    # determiner + inflected adjective; a capitalized middle word is a noun ("kein Fieber Komma")
+    return (len(words) == 2 and words[0].lower() in DETERMINERS and words[1].islower()
+            and words[1].endswith(("e", "er", "en", "em", "es")))
+
+
+# Real compounds ending in "punkt"; anything else ending in "punkt" is a word with the spoken command glued on.
+PUNKT_COMPOUNDS = {
+    "zeitpunkt", "schwerpunkt", "standpunkt", "mittelpunkt", "höhepunkt", "ausgangspunkt", "gesichtspunkt",
+    "anhaltspunkt", "schnittpunkt", "endpunkt", "druckpunkt", "messpunkt", "wendepunkt", "tiefpunkt",
+    "siedepunkt", "gefrierpunkt", "treffpunkt", "brennpunkt", "kontrapunkt", "nullpunkt", "knotenpunkt",
+    "bezugspunkt", "blickpunkt", "triggerpunkt", "schmerzpunkt", "akupunkturpunkt", "messzeitpunkt",
+    "startpunkt", "zielpunkt", "kernpunkt", "streitpunkt", "programmpunkt", "tagesordnungspunkt",
+    "doppelpunkt", "strichpunkt", "angelpunkt", "drehpunkt", "fixpunkt", "eckpunkt",
+    "kritikpunkt", "pluspunkt", "minuspunkt", "schlusspunkt", "einstichpunkt", "untersuchungszeitpunkt",
+    "aufnahmezeitpunkt", "entlassungszeitpunkt", "wendezeitpunkt",
+}
+_GLUED_PUNKT = re.compile(r"\b(\w{3,}?)punkt\b", re.IGNORECASE)
+
+
+def _split_glued_punkt(text: str) -> str:
+    def split(m: re.Match) -> str:
+        word = m.group(0)
+        low = word.lower()
+        if low in PUNKT_COMPOUNDS or any(low.endswith(c) for c in PUNKT_COMPOUNDS if len(c) > 6):
+            return word
+        return m.group(1) + " Punkt"
+    return _GLUED_PUNKT.sub(split, text)
 
 
 def ends_sentence(text: str) -> bool:
@@ -75,6 +102,7 @@ def ends_sentence(text: str) -> bool:
 
 def apply_spoken_commands(text: str, context: str = "") -> str:
     """context is what was typed before, so a lone "Punkt" after "Schmerzen" still counts as punctuation."""
+    text = _split_glued_punkt(text)
     out, pos = [], 0
     for m in _CMD.finditer(text):
         phrase, typed = _command_text(m)

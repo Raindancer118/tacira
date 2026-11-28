@@ -22,8 +22,16 @@ CORTI = DATA_DIR / "eval" / "corti" / "de" / "test-00000-of-00001.parquet"
 DEV = DATA_DIR / "eval" / "dev"
 
 
+def _spell_integers(text: str) -> str:
+    # "47" and "siebenundvierzig" are the same dictation; compare both as words (decimals stay digits)
+    from num2words import num2words
+
+    return re.sub(r"(?<![\d,])\d+(?![\d,]\d)", lambda m: " " + num2words(int(m.group(0)), lang="de") + " ", text)
+
+
 def normalize(text: str) -> list[str]:
     text = text.lower().replace("\n", " ")
+    text = _spell_integers(text)
     text = re.sub(r"(?<=\d),(?=\d)", "\0", text)       # keep 2,5 together
     text = re.sub(r"[^\w\0]+", " ", text).replace("\0", ",")
     return text.split()

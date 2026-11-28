@@ -2,7 +2,12 @@ from tacira_engine.bench import format_score, normalize, term_recall, wer
 
 
 def test_normalize_ignores_case_punctuation_and_line_breaks():
-    assert normalize("Befund:\n\nDer Patient, 47-jährig.") == ["befund", "der", "patient", "47", "jährig"]
+    assert normalize("Befund:\n\nDer Patient, 47-jährig.") == ["befund", "der", "patient", "siebenundvierzig", "jährig"]
+
+
+def test_numbers_and_number_words_compare_equal():
+    assert normalize("vierzig Milligramm, 3 bis 4 mal") == normalize("40 Milligramm, drei bis vier Mal")
+    assert normalize("47-jähriger") == normalize("siebenundvierzig-jähriger")
 
 
 def test_normalize_keeps_decimal_numbers():

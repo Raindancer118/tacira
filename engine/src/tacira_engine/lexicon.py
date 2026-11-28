@@ -106,10 +106,16 @@ class Lexicon:
         while i < len(words) - 1:
             a, b = words[i], words[i + 1]
             wa, wb = a.group(0).lower(), b.group(0).lower()
-            if (text[a.end():b.start()] in (" ", "-") and min(len(wa), len(wb)) >= 4
-                    and wa not in self._known and wb not in self._known):
+            if text[a.end():b.start()] in (" ", "-") and min(len(wa), len(wb)) >= 4:
                 joined = wa + wb
-                hit = (self._lower[joined], "") if joined in self._lower else self._match(joined)
+                # with a known word involved only an exact compound counts: "Myokard intakt" must never
+                # turn into "Myokardinfarkt"
+                if joined in self._lower:
+                    hit = (self._lower[joined], "")
+                elif wa in self._known or wb in self._known:
+                    hit = None
+                else:
+                    hit = self._match(joined)
                 if hit and not hit[1] and not re.search(r"[\s-]", hit[0]):
                     out.append(text[pos:a.start()])
                     out.append(_case_like(hit[0], a.group(0)))

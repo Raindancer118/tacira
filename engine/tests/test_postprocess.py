@@ -22,6 +22,16 @@ from tacira_engine.postprocess import Composer, Replacements, apply_spoken_comma
     ("Neue Absatztherapie mit Ibuprofen", "\n\nTherapie mit Ibuprofen"),
     ("Befund neue Zeilenende", "Befund\nEnde"),
     ("Sinusrhythmus Komma, keine Hebungen", "Sinusrhythmus, keine Hebungen"),
+    # a capitalized word between determiner and command is a noun, not an adjective
+    ("kein Fieber Komma keine Reisen", "kein Fieber, keine Reisen"),
+    ("ein wichtiges Komma fehlt", "ein wichtiges Komma fehlt"),
+    # the recognizer glued the spoken "Punkt" onto the word before
+    ("seit gestern Fieberpunkt keine Übelkeit", "seit gestern Fieber. Keine Übelkeit"),
+    ("ein Schmerzpunkt am Knie", "ein Schmerzpunkt am Knie"),
+    ("Abdomen weichpunkt", "Abdomen weich."),
+    ("zu diesem Zeitpunkt unauffällig", "zu diesem Zeitpunkt unauffällig"),
+    ("der Schwerpunkt liegt", "der Schwerpunkt liegt"),
+    ("Druckpunkt am McBurney", "Druckpunkt am McBurney"),
 ])
 def test_spoken_commands(raw, expected):
     assert apply_spoken_commands(raw) == expected
