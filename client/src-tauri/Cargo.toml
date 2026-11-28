@@ -1,0 +1,48 @@
+[package]
+name = "dictum"
+version = "0.1.0"
+description = "Live-Diktat, lokal"
+authors = ["Tom Stieh"]
+edition = "2024"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "dictum_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "~2.12", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+cpal = "0.18.2"
+tokio-tungstenite = "0.30.0"
+futures-util = "0.3.34"
+anyhow = "1.0.105"
+log = "0.4.35"
+env_logger = "0.11.12"
+which = "8.0.6"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "process"] }
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-global-shortcut = "2.4.1"
+
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+enigo = "0.6.1"
+
+[dev-dependencies]
+hound = "3.5.1"

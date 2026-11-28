@@ -1,0 +1,175 @@
+//! Turns engine events into keystrokes and UI updates. No Tauri in here, so it can be tested directly.
+use serde::Serialize;
+
+use crate::engine::EngineEvent;
+use crate::inject::Injector;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum UiEvent {
+    Status { state: State, message: String },
+    Partial { text: String },
+    Typed { text: String },
+    Removed { chars: usize },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    Connecting,
+    Idle,
+    Listening,
+    Speaking,
+    Finishing,
+    Offline,
+    Error,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Action {
+    Ui(UiEvent),
+    StopMic,
+}
+
+fn status(state: State, message: impl Into<String>) -> Action {
+    Action::Ui(UiEvent::Status { state, message: message.into() })
+}
+
+pub struct Controller {
+    injector: Option<Box<dyn Injector>>,
+    listening: bool,
+}
+
+impl Controller {
+    pub fn new(injector: Option<Box<dyn Injector>>) -> Self {
+        Self { injector, listening: false }
+    }
+
+    pub fn set_listening(&mut self, on: bool) -> Action {
+        self.listening = on;
+        if on { status(State::Listening, "Ich höre zu") } else { status(State::Finishing, "Letzte Worte …") }
+    }
+
+    pub fn on_event(&mut self, ev: EngineEvent) -> Vec<Action> {
+        match ev {
+            EngineEvent::Ready { version } => vec![status(State::Idle, format!("Bereit (Engine {version})"))],
+            EngineEvent::Speech => vec![status(State::Speaking, "Spricht …")],
+            EngineEvent::Partial { text } => vec![Action::Ui(UiEvent::Partial { text })],
+            EngineEvent::Final { text, .. } => self.type_text(text),
+            EngineEvent::Undo { chars } => match self.injector.as_mut().map(|i| i.backspace(chars)) {
+                Some(Err(e)) => vec![status(State::Error, format!("Löschen fehlgeschlagen: {e}"))],
+                _ => vec![Action::Ui(UiEvent::Removed { chars }), self.back_to_listening()],
+            },
+            EngineEvent::Command { name } if name == "mic_off" => vec![Action::StopMic],
+            EngineEvent::Command { .. } | EngineEvent::Pong | EngineEvent::Discard => {
+                if self.listening { vec![self.back_to_listening()] } else { vec![] }
+            }
+            EngineEvent::Stopped => {
+                self.listening = false;
+                vec![status(State::Idle, "Bereit")]
+            }
+            EngineEvent::Error { message } => vec![status(State::Error, message)],
+            EngineEvent::Disconnected => {
+                self.listening = false;
+                vec![Action::StopMic, status(State::Offline, "Verbindung zur Engine verloren")]
+            }
+        }
+    }
+
+    fn back_to_listening(&self) -> Action {
+        if self.listening { status(State::Listening, "Ich höre zu") } else { status(State::Finishing, "Letzte Worte …") }
+    }
+
+    fn type_text(&mut self, text: String) -> Vec<Action> {
+        let Some(injector) = self.injector.as_mut() else {
+            return vec![status(State::Error, "Kein Weg gefunden, Text einzugeben")];
+        };
+        match injector.type_text(&text) {
+            Ok(()) => vec![Action::Ui(UiEvent::Typed { text }), self.back_to_listening()],
+            Err(e) => vec![status(State::Error, format!("Eingabe fehlgeschlagen: {e}"))],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use anyhow::Result;
+
+    use super::*;
+
+    #[derive(Clone, Default)]
+    struct Recorder(Arc<Mutex<String>>);
+
+    impl Injector for Recorder {
+        fn type_text(&mut self, text: &str) -> Result<()> {
+            self.0.lock().unwrap().push_str(text);
+            Ok(())
+        }
+        fn backspace(&mut self, count: usize) -> Result<()> {
+            let mut s = self.0.lock().unwrap();
+            for _ in 0..count {
+                s.pop();
+            }
+            Ok(())
+        }
+        fn name(&self) -> &'static str {
+            "test"
+        }
+    }
+
+    fn fin(t: &str) -> EngineEvent {
+        EngineEvent::Final { text: t.into(), raw: String::new() }
+    }
+
+    #[test]
+    fn finals_are_typed_and_undo_removes() {
+        let rec = Recorder::default();
+        let mut c = Controller::new(Some(Box::new(rec.clone())));
+        c.set_listening(true);
+        c.on_event(fin("Erster Satz."));
+        c.on_event(fin(" Zweiter."));
+        c.on_event(EngineEvent::Undo { chars: 9 });
+        assert_eq!(*rec.0.lock().unwrap(), "Erster Satz.");
+    }
+
+    #[test]
+    fn umlauts_count_as_characters_for_undo() {
+        let rec = Recorder::default();
+        let mut c = Controller::new(Some(Box::new(rec.clone())));
+        c.on_event(fin("Übelkeit."));
+        c.on_event(EngineEvent::Undo { chars: "Übelkeit.".chars().count() });
+        assert_eq!(*rec.0.lock().unwrap(), "");
+    }
+
+    #[test]
+    fn mic_off_command_stops_mic() {
+        let mut c = Controller::new(None);
+        assert_eq!(c.on_event(EngineEvent::Command { name: "mic_off".into() }), vec![Action::StopMic]);
+    }
+
+    #[test]
+    fn disconnect_stops_mic_and_reports_offline() {
+        let mut c = Controller::new(None);
+        c.set_listening(true);
+        let acts = c.on_event(EngineEvent::Disconnected);
+        assert_eq!(acts[0], Action::StopMic);
+        assert!(matches!(acts[1], Action::Ui(UiEvent::Status { state: State::Offline, .. })));
+    }
+
+    #[test]
+    fn missing_injector_is_reported_not_panicking() {
+        let mut c = Controller::new(None);
+        assert!(matches!(c.on_event(fin("x"))[0], Action::Ui(UiEvent::Status { state: State::Error, .. })));
+    }
+
+    #[test]
+    fn partial_goes_to_ui_only() {
+        let rec = Recorder::default();
+        let mut c = Controller::new(Some(Box::new(rec.clone())));
+        assert_eq!(c.on_event(EngineEvent::Partial { text: "Der Pat".into() }),
+                   vec![Action::Ui(UiEvent::Partial { text: "Der Pat".into() })]);
+        assert_eq!(*rec.0.lock().unwrap(), "");
+    }
+}
