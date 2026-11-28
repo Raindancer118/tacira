@@ -1,6 +1,6 @@
-# dictum
+# Tacira
 
-Live-Diktat für Arztpraxen, läuft vollständig lokal. Sprache geht nie ins Netz.
+Live-Diktat für Arztpraxen, läuft vollständig lokal. Sprache geht nie ins Netz. (Arbeitstitel war „dictum“; Code und Pakete heißen intern noch so.)
 
 - `engine/` – Spracherkennung (Python): Pausen-Erkennung, Whisper/Parakeet, Fachwort-Korrektur, Sprachbefehle. Lokaler WebSocket-Dienst.
 - `client/` – Desktop-App (Tauri): Mikrofon, Diktatfenster, Texteingabe in jedes Programm.

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "dictum",
+  "productName": "Tacira",
   "version": "0.1.0",
-  "identifier": "de.tstieh.dictum",
+  "identifier": "de.tstieh.tacira",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "dictum",
+        "title": "Tacira",
         "width": 460,
         "height": 148,
         "resizable": false,
@@ -45,7 +45,7 @@
       "icons/icon.ico"
     ],
     "copyright": "© 2026 Tom Stieh. Alle Rechte vorbehalten.",
-    "shortDescription": "Live-Diktat, lokal"
+    "shortDescription": "Live-Diktat, das die Praxis nie verlässt"
   },
-  "mainBinaryName": "dictum"
+  "mainBinaryName": "tacira"
 }
