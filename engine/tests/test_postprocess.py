@@ -67,14 +67,15 @@ def test_replacements_ignore_malformed_lines():
 
 
 class TestComposer:
+    # spoken "Punkt" is typed at once; held model periods are covered in TestAutoPunctuation
     def test_first_text_has_no_leading_space(self):
         c = Composer()
-        assert c.compose("Der Patient kommt.") == "Der Patient kommt."
+        assert c.compose("Der Patient kommt Punkt") == "Der Patient kommt."
 
     def test_following_text_gets_space(self):
         c = Composer()
-        c.compose("Der Patient kommt.")
-        assert c.compose("Er hat Fieber.") == " Er hat Fieber."
+        c.compose("Der Patient kommt Punkt")
+        assert c.compose("Er hat Fieber Punkt") == " Er hat Fieber."
 
     def test_after_newline_no_space_and_capitalized(self):
         c = Composer()
@@ -83,7 +84,7 @@ class TestComposer:
 
     def test_after_sentence_end_capitalized(self):
         c = Composer()
-        c.compose("Erster Satz.")
+        c.compose("Erster Satz Punkt")
         assert c.compose("zweiter Satz") == " Zweiter Satz"
 
     def test_leading_punctuation_attaches_without_space(self):
@@ -97,10 +98,10 @@ class TestComposer:
 
     def test_undo_returns_length_of_last_insert(self):
         c = Composer()
-        c.compose("Erster Satz.")
-        c.compose("Zweiter Satz.")
+        c.compose("Erster Satz Punkt")
+        c.compose("Zweiter Satz Punkt")
         assert c.undo() == len(" Zweiter Satz.")
-        assert c.compose("Neu.") == " Neu."
+        assert c.compose("Neu Punkt") == " Neu."
 
     def test_undo_without_history_is_zero(self):
         assert Composer().undo() == 0
@@ -109,3 +110,76 @@ class TestComposer:
         c = Composer()
         c.compose("a" * 300)
         assert len(c.tail(200)) == 200
+
+
+class TestAutoPunctuation:
+    """Model punctuation at a pause is held back until it is clear whether the sentence goes on."""
+
+    def test_period_before_pause_is_held_back(self):
+        c = Composer()
+        assert c.compose("Der Patient kommt mit.") == "Der Patient kommt mit"
+        assert c.has_pending
+
+    def test_separable_particle_ends_a_sentence(self):
+        c = Composer()
+        c.compose("Der Patient stellt sich vor.")
+        assert c.compose("Er hat Fieber.") == ". Er hat Fieber"
+
+    def test_sentence_continues_after_function_word(self):
+        c = Composer()
+        c.compose("Der Patient klagt über Schmerzen und.")
+        assert c.compose("Fieber seit gestern.") == " Fieber seit gestern"
+        assert c.flush() == "."
+
+    def test_new_sentence_gets_the_period(self):
+        c = Composer()
+        c.compose("Der Patient kommt.")
+        assert c.compose("Er hat Fieber.") == ". Er hat Fieber"
+        assert c.flush() == "."
+
+    def test_lowercase_continuation_drops_the_period(self):
+        c = Composer()
+        c.compose("Er kommt heute.")
+        assert c.compose("weil er Fieber hat.") == " weil er Fieber hat"
+
+    def test_spoken_period_is_typed_at_once(self):
+        c = Composer()
+        assert c.compose("Der Patient kommt Punkt") == "Der Patient kommt."
+        assert not c.has_pending
+
+    def test_question_mark_is_never_held(self):
+        assert Composer().compose("Wie geht es Ihnen?") == "Wie geht es Ihnen?"
+
+    def test_flush_after_function_word_adds_nothing(self):
+        c = Composer()
+        c.compose("Therapie mit Ibuprofen und.")
+        assert c.flush() == ""
+
+    def test_undo_keeps_earlier_period(self):
+        c = Composer()
+        c.compose("Erster Satz.")
+        c.compose("Zweiter Satz.")
+        assert c.undo() == len(" Zweiter Satz")
+        assert not c.has_pending
+        assert c.compose("Neu.") == " Neu"
+
+
+class TestSpokenPunctuation:
+    """Dragon style: only spoken punctuation counts, the model's own marks are dropped."""
+
+    def test_model_punctuation_removed(self):
+        c = Composer(punctuation="spoken")
+        assert c.compose("Der Patient kommt, mit Fieber.") == "Der Patient kommt mit Fieber"
+
+    def test_spoken_commands_still_work(self):
+        c = Composer(punctuation="spoken")
+        assert c.compose("Befund Doppelpunkt unauffällig Punkt") == "Befund: unauffällig."
+
+    def test_abbreviations_and_numbers_survive(self):
+        c = Composer(punctuation="spoken")
+        assert c.compose("z. B. 2,5 mg Ibuprofen.") == "Z. B. 2,5 mg Ibuprofen"
+
+    def test_nothing_is_held_back(self):
+        c = Composer(punctuation="spoken")
+        c.compose("Erster Satz.")
+        assert not c.has_pending

@@ -143,27 +143,102 @@ class Replacements:
         return text
 
 
-class Composer:
-    """Tracks what was already typed so each new piece gets the right space and casing."""
+# A pause after these words is a breath, not the end of a sentence. Only words that never end a German
+# sentence: separable particles (vor, mit, an, auf, aus, zu ...) do, as in "stellt sich vor".
+CONTINUATION_WORDS = {
+    "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer", "eines",
+    "und", "oder", "aber", "sondern", "dass", "weil", "wenn", "ob", "sowie", "bzw", "sowohl", "weder", "als",
+    "wie", "denn", "obwohl", "während", "nachdem", "bevor", "damit",
+    "von", "vom", "bei", "beim", "für", "seit", "wegen", "ohne", "zwischen", "gegen", "bis", "im", "am",
+    "zum", "zur", "ins", "in", "sehr", "kein", "keine", "keinen", "keinem", "keiner", "etwa", "ca", "eher",
+}
+PUNCTUATION_MODES = ("auto", "spoken")
+_MODEL_MARK = re.compile(r"([,.;:!?])(?=\s|$)")
 
-    def __init__(self, context: str = ""):
+
+def strip_model_punctuation(text: str) -> str:
+    """Removes the recognizer's own marks, keeping abbreviations (z. B.) and numbers (2,5)."""
+    def keep_or_drop(m: re.Match) -> str:
+        word = re.search(r"(\w+)$", text[:m.start()])
+        if m.group(1) == "." and word and (word.group(1).lower() in ABBREVIATIONS or len(word.group(1)) == 1):
+            return m.group(1)
+        return ""
+    return re.sub(r"[ \t]+", " ", _MODEL_MARK.sub(keep_or_drop, text)).strip()
+
+
+def _last_word(text: str) -> str:
+    words = re.findall(r"\w+", text.lower())
+    return words[-1] if words else ""
+
+
+class Composer:
+    """Tracks what was already typed so each new piece gets the right space, casing and punctuation.
+
+    auto: the recognizer punctuates, but a period it puts before a pause is held back until the next
+    piece shows whether the sentence goes on. spoken: only dictated punctuation counts (Dragon style).
+    """
+
+    def __init__(self, context: str = "", punctuation: str = "auto"):
+        if punctuation not in PUNCTUATION_MODES:
+            raise ValueError(f"unknown punctuation mode {punctuation!r} ({', '.join(PUNCTUATION_MODES)})")
+        self.punctuation = punctuation
         self._text = context
         self._history: list[int] = []
+        self._pending = ""
+
+    @property
+    def has_pending(self) -> bool:
+        return bool(self._pending)
 
     def compose(self, raw: str) -> str:
-        prev = self._text
-        piece = apply_spoken_commands(raw, context=prev[-200:] + " " if prev else "")
+        spoken_end = re.search(r"\bpunkt\W*$", raw, re.IGNORECASE) is not None
+        if self.punctuation == "spoken":
+            raw = strip_model_punctuation(raw)
+        piece = apply_spoken_commands(raw, context=self._text[-200:] + " " if self._text else "")
         if not piece:
             return ""
+        lead = ""
+        if self._pending:
+            if not self._continues(piece):
+                lead = self._pending
+                self._append_to_last(lead)
+            self._pending = ""
+        hold = ""
+        if self.punctuation == "auto" and piece.endswith(".") and not spoken_end and ends_sentence(piece):
+            piece, hold = piece[:-1], "."
+        prev = self._text
         if ends_sentence(prev) and piece[0].islower():
             piece = piece[0].upper() + piece[1:]
         if prev and not prev.endswith(("\n", " ")) and piece[0] not in _CLOSING + "\n" and piece[0] != " ":
             piece = " " + piece
         self._text += piece
         self._history.append(len(piece))
-        return piece
+        self._pending = hold
+        return lead + piece
+
+    def flush(self) -> str:
+        """Types a held period once it is clear nothing follows (stop or a longer silence)."""
+        if not self._pending:
+            return ""
+        mark, self._pending = self._pending, ""
+        if _last_word(self._text) in CONTINUATION_WORDS:
+            return ""
+        self._append_to_last(mark)
+        return mark
+
+    def _continues(self, piece: str) -> bool:
+        first = re.search(r"[^\W\d_]", piece)
+        return bool(first and first.group(0).islower()) or _last_word(self._text) in CONTINUATION_WORDS
+
+    def _append_to_last(self, mark: str) -> None:
+        self._text += mark
+        if self._history:
+            self._history[-1] += len(mark)
+        else:
+            self._history.append(len(mark))
 
     def undo(self) -> int:
+        self._pending = ""
         if not self._history:
             return 0
         n = self._history.pop()

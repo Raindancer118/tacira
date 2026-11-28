@@ -38,10 +38,12 @@ def preload_cuda_libs() -> None:
                     log.debug("could not preload %s: %s", lib, e)
 
 
-def build_prompt(vocabulary: list[str], context: str, limit_chars: int = 600) -> str:
+COMMANDS_HINT = "mit gesprochenen Befehlen: Punkt, Komma, Doppelpunkt, neue Zeile, neuer Absatz."
+
+
+def build_prompt(head: str, vocabulary: list[str], context: str, limit_chars: int = 600) -> str:
     # Whisper only sees the last 224 prompt tokens; the context tail matters most, so it goes last.
     # Naming the spoken commands keeps Whisper from "fixing" them into "komme" or swallowing them.
-    head = "Medizinisches Diktat mit gesprochenen Befehlen: Punkt, Komma, Doppelpunkt, neue Zeile, neuer Absatz."
     if vocabulary:
         head += " Fachbegriffe: " + ", ".join(vocabulary) + "."
     room = max(0, limit_chars - len(context) - 1)
@@ -50,7 +52,7 @@ def build_prompt(vocabulary: list[str], context: str, limit_chars: int = 600) ->
 
 class Transcriber:
     def __init__(self, model: str, device: str = "auto", compute_type: str = "int8_float16",
-                 language: str = "de", vocabulary: list[str] | None = None, beam_size: int = 5):
+                 language: str = "de", beam_size: int = 5):
         from faster_whisper import WhisperModel
 
         if device in ("auto", "cuda"):
@@ -59,7 +61,6 @@ class Transcriber:
             compute_type = "int8"
         self.model = WhisperModel(model, device=device, compute_type=compute_type)
         self.language, self.beam_size = language, beam_size
-        self.vocabulary = vocabulary or []
         log.info("model %s loaded on %s (%s)", model, self.model.model.device, compute_type)
 
     def transcribe(self, audio: np.ndarray, prompt: str = "", final: bool = True) -> Result:
@@ -67,7 +68,7 @@ class Transcriber:
             audio,
             language=self.language,
             beam_size=self.beam_size if final else 1,
-            initial_prompt=build_prompt(self.vocabulary, prompt) or None,
+            initial_prompt=prompt or None,
             condition_on_previous_text=False,
             vad_filter=False,  # the segmenter already gated the audio
             without_timestamps=True,

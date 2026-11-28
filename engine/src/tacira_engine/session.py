@@ -6,7 +6,12 @@ import numpy as np
 
 from .lexicon import Lexicon
 from .postprocess import Composer, Replacements, is_hallucination
-from .segmenter import Segmenter, SegmenterConfig
+from .segmenter import SAMPLE_RATE, Segmenter, SegmenterConfig
+from .transcriber import COMMANDS_HINT, build_prompt
+
+PROFILES = ("medizin", "allgemein")
+# a held period is typed once the speaker has been quiet this long
+FLUSH_AFTER_S = 1.5
 
 UNDO = {"streich das", "streiche das", "streicht das", "lösch das", "lösche das", "löscht das", "rückgängig"}
 MIC_OFF = {"mikrofon aus", "diktat beenden", "diktat stopp", "diktat stop"}
@@ -18,45 +23,82 @@ def _as_command(text: str) -> str:
 
 class Session:
     def __init__(self, transcriber, vad: Callable[[np.ndarray], float], replacements: Replacements | None = None,
-                 segmenter_config: SegmenterConfig | None = None, lexicon: Lexicon | None = None):
+                 segmenter_config: SegmenterConfig | None = None, lexicon: Lexicon | None = None,
+                 user_lexicon: Lexicon | None = None):
+        """lexicon: everything for the medical profile (bundled + user); user_lexicon: the user's own terms,
+        the only ones the general profile corrects towards."""
         self.transcriber, self.vad = transcriber, vad
         self.replacements = replacements or Replacements()
-        self.lexicon = lexicon or Lexicon([])
+        self.user_lexicon = user_lexicon or Lexicon([])
+        self.medical_lexicon = lexicon or Lexicon([])
         self.segmenter_config = segmenter_config
         self.restart()
 
-    def restart(self, context: str = "") -> None:
+    def restart(self, context: str = "", profile: str = "medizin", punctuation: str = "auto") -> None:
+        if profile not in PROFILES:
+            raise ValueError(f"unknown profile {profile!r} ({', '.join(PROFILES)})")
+        self.composer = Composer(context, punctuation)  # validates punctuation
         self.segmenter = Segmenter(self.vad, self.segmenter_config)
-        self.composer = Composer(context)
+        self.profile = profile
+        if profile == "medizin":
+            self.lexicon = self.medical_lexicon
+            self._head = "Medizinisches Diktat " + COMMANDS_HINT
+            self._terms = self.user_lexicon.prompt_terms(250) + self.medical_lexicon.prompt_terms(150)
+        else:
+            self.lexicon = self.user_lexicon
+            self._head = "Diktat " + COMMANDS_HINT
+            self._terms = self.user_lexicon.prompt_terms(400)
+        self._quiet_s = 0.0
+
+    def _prompt(self) -> str:
+        return build_prompt(self._head, self._terms, self.composer.tail(200))
 
     @staticmethod
     def pcm_to_float(pcm: bytes) -> np.ndarray:
         return np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
 
     def on_audio(self, audio: np.ndarray, partials: bool = True) -> list[dict]:
+        # 100 ms steps, so the silence timer counts only what came after the last utterance
+        out = []
+        for i in range(0, len(audio), SAMPLE_RATE // 10):
+            out += self._step(audio[i:i + SAMPLE_RATE // 10], partials)
+        return out
+
+    def _step(self, audio: np.ndarray, partials: bool) -> list[dict]:
         out = []
         for ev in self.segmenter.feed(audio):
             if ev.kind == "start":
                 out.append({"type": "speech"})
             elif ev.kind == "partial":
                 if partials:
-                    r = self.transcriber.transcribe(ev.audio, self.composer.tail(200), final=False)
+                    r = self.transcriber.transcribe(ev.audio, self._prompt(), final=False)
                     if r.text and not is_hallucination(r.text):
                         out.append({"type": "partial", "text": r.text})
             else:
                 out += self._final(ev.audio)
+        if self.segmenter.in_speech:
+            self._quiet_s = 0.0
+        else:
+            self._quiet_s += len(audio) / SAMPLE_RATE
+            if self.composer.has_pending and self._quiet_s >= FLUSH_AFTER_S:
+                out += self._flush()
         return out
 
     def stop(self) -> list[dict]:
         out = []
         for ev in self.segmenter.flush():
             out += self._final(ev.audio)
-        return out
+        return out + self._flush()
+
+    def _flush(self) -> list[dict]:
+        mark = self.composer.flush()
+        return [{"type": "final", "text": mark, "raw": ""}] if mark else []
 
     def _final(self, audio: np.ndarray) -> list[dict]:
         if audio is None or len(audio) < 1600:  # under 0.1 s
             return [{"type": "discard"}]
-        r = self.transcriber.transcribe(audio, self.composer.tail(200), final=True)
+        self._quiet_s = 0.0
+        r = self.transcriber.transcribe(audio, self._prompt(), final=True)
         if not r.text or r.probably_noise or is_hallucination(r.text):
             return [{"type": "discard"}]
         cmd = _as_command(r.text)

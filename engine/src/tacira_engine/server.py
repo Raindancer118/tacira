@@ -1,6 +1,6 @@
 """Local WebSocket server. Binary frames are 16 kHz mono int16 PCM; text frames are JSON control messages.
 
-client -> engine: {"type": "start", "context": "..."} | {"type": "stop"} | {"type": "ping"} | <pcm bytes>
+client -> engine: {"type": "start", "context": "...", "profile": "medizin|allgemein", "punctuation": "auto|spoken"} | {"type": "stop"} | {"type": "ping"} | <pcm bytes>
 engine -> client: ready | speech | partial | final | undo | command | discard | stopped | pong | error
 """
 import argparse
@@ -25,15 +25,16 @@ log = logging.getLogger("tacira")
 class Engine:
     """Shared models; one Session per connection. The model lock keeps GPU calls serial."""
 
-    def __init__(self, transcriber, vad_factory, replacements=None, lexicon=None, segmenter_config=None):
+    def __init__(self, transcriber, vad_factory, replacements=None, lexicon=None, segmenter_config=None,
+                 user_lexicon=None):
         self.transcriber, self.vad_factory = transcriber, vad_factory
-        self.replacements, self.lexicon = replacements, lexicon
+        self.replacements, self.lexicon, self.user_lexicon = replacements, lexicon, user_lexicon
         self.segmenter_config = segmenter_config
         self.lock = threading.Lock()
 
     def session(self) -> Session:
         return Session(_Locked(self.transcriber, self.lock), self.vad_factory(), self.replacements,
-                       self.segmenter_config, self.lexicon)
+                       self.segmenter_config, self.lexicon, self.user_lexicon)
 
 
 class _Locked:
@@ -65,7 +66,10 @@ async def handle(engine: Engine, ws):
                 partials = inbox.qsize() == 0
                 await send(await asyncio.to_thread(session.on_audio, payload, partials))
             elif kind == "start":
-                session.restart(payload)
+                try:
+                    session.restart(**payload)
+                except ValueError as e:
+                    await ws.send(json.dumps({"type": "error", "message": str(e)}))
             elif kind == "stop":
                 await send(await asyncio.to_thread(session.stop))
                 await ws.send(json.dumps({"type": "stopped"}))
@@ -84,7 +88,11 @@ async def handle(engine: Engine, ws):
                 await ws.send(json.dumps({"type": "error", "message": f"bad message: {e}"}))
                 continue
             if kind == "start":
-                await inbox.put(("start", str(msg.get("context", ""))))
+                await inbox.put(("start", {
+                    "context": str(msg.get("context", "")),
+                    "profile": str(msg.get("profile", "medizin")),
+                    "punctuation": str(msg.get("punctuation", "auto")),
+                }))
             elif kind == "stop":
                 await inbox.put(("stop", None))
             elif kind == "ping":
@@ -110,11 +118,9 @@ def build_engine(settings: Settings) -> Engine:
     lexicon = Lexicon.bundled().merged(user_lexicon)
     replacements = Replacements.parse(Path(settings.replacements_file).read_text(encoding="utf-8")) \
         if Path(settings.replacements_file).exists() else Replacements()
-    # the user's own terms come first in the Whisper prompt, the bundled list fills the rest
-    vocabulary = user_lexicon.prompt_terms(250) + Lexicon.bundled().prompt_terms(150)
-    transcriber = recognizers.build(settings, vocabulary)
+    transcriber = recognizers.build(settings)
     return Engine(transcriber, SileroFrameVad, replacements, lexicon,
-                  SegmenterConfig(end_silence_ms=settings.end_silence_ms))
+                  SegmenterConfig(end_silence_ms=settings.end_silence_ms), user_lexicon)
 
 
 def main() -> None:

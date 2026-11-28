@@ -95,7 +95,7 @@ def cuda_available() -> bool:
         return False
 
 
-def build(settings, vocabulary: list[str]):
+def build(settings):
     choice = settings.recognizer
     if choice == "auto":
         choice = "hybrid" if cuda_available() else "parakeet"
@@ -104,7 +104,7 @@ def build(settings, vocabulary: list[str]):
         return ParakeetRecognizer()
     from .transcriber import Transcriber
 
-    whisper = Transcriber(settings.model, settings.device, settings.compute_type, settings.language, vocabulary)
+    whisper = Transcriber(settings.model, settings.device, settings.compute_type, settings.language)
     if choice == "whisper":
         return whisper
     if choice == "hybrid":

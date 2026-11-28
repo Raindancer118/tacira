@@ -82,3 +82,20 @@ def test_bad_message_reports_error_and_keeps_connection():
         await ws.send(json.dumps({"type": "ping"}))
         assert (await collect(ws, "pong"))[-1]["type"] == "pong"
     run_server_test(t)
+
+
+def test_start_with_profile_and_punctuation():
+    async def t(ws):
+        await collect(ws, "ready")
+        await ws.send(json.dumps({"type": "start", "profile": "allgemein", "punctuation": "spoken"}))
+        await ws.send(pcm(np.concatenate([frames(1.0, True), frames(1.0, False)])))
+        assert (await collect(ws, "final"))[-1]["text"] == "Der Patient kommt."
+    run_server_test(t)
+
+
+def test_bad_profile_reports_error():
+    async def t(ws):
+        await collect(ws, "ready")
+        await ws.send(json.dumps({"type": "start", "profile": "kochen"}))
+        assert "kochen" in (await collect(ws, "error"))[-1]["message"]
+    run_server_test(t)
