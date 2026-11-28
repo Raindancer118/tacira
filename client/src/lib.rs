@@ -1,6 +1,9 @@
 pub mod audio;
 pub mod controller;
 pub mod engine;
+pub mod history;
 pub mod inject;
 pub mod ipc;
+pub mod settings;
 pub mod view;
+pub mod workspace;

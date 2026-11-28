@@ -1,0 +1,122 @@
+import { Theme, Wordmark, TButton, IconButton, Mode } from "theme.slint";
+
+// Small always-on-top window while dictating into another program.
+export component OverlayWindow inherits Window {
+    in property <Mode> mode: Mode.connecting;
+    in property <string> status;
+    in property <string> preview;
+    in property <bool> preview-partial;
+    in property <string> count;
+    in property <bool> can-toggle;
+    in property <bool> listening;
+    in property <string> button-label: "Diktat starten";
+    in property <string> shortcut;
+    callback toggle();
+    callback drag();
+    callback show-main();
+    callback stop-and-hide();
+
+    title: "Tacira";
+    icon: @image-url("../icons/128x128.png");
+    no-frame: true;
+    always-on-top: true;
+    width: 460px;
+    height: 148px;
+    background: Theme.bg;
+    default-font-family: "Plus Jakarta Sans";
+    default-font-size: 14px;
+
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: 10px;
+        clip: true;
+
+        VerticalLayout {
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 8px;
+                height: 44px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    Wordmark {
+                        mode: root.mode;
+                        height: 17px;
+                        accessible-role: button;
+                        accessible-label: "Hauptfenster öffnen";
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.show-main(); }
+                        }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    TouchArea {
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                root.drag();
+                            }
+                        }
+                    }
+                    Text {
+                        x: 0;
+                        width: parent.width;
+                        text: root.status;
+                        color: root.mode == Mode.error || root.mode == Mode.offline ? Theme.rec : Theme.muted;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                }
+                if root.shortcut != "": VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: kbd.preferred-width + 12px;
+                        height: 20px;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        border-radius: 4px;
+                        kbd := Text { text: root.shortcut; color: Theme.muted; font-size: 11px; }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        glyph: "×";
+                        tooltip: "Diktat beenden und ausblenden";
+                        clicked => { root.stop-and-hide(); }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                Text {
+                    text: root.preview;
+                    color: root.preview-partial ? Theme.muted : Theme.text;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+            }
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                padding-bottom: 12px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    TButton {
+                        text: root.button-label;
+                        enabled: root.can-toggle;
+                        active: root.listening;
+                        clicked => { root.toggle(); }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text { text: root.count; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+            }
+        }
+    }
+}

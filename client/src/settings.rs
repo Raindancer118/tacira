@@ -1,0 +1,146 @@
+//! User settings in ~/.config/tacira/client.toml. Unknown or broken files fall back to defaults
+//! instead of keeping the app from starting.
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Target {
+    /// type into whatever program has focus
+    Extern,
+    /// write into Tacira's own editor
+    Tacira,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub profile: String,
+    pub punctuation: String,
+    pub spelling: String,
+    pub target: Target,
+    pub keep_history: bool,
+    pub retention_days: u32,
+    pub overlay: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            profile: "medizin".into(),
+            punctuation: "auto".into(),
+            spelling: "neu".into(),
+            target: Target::Extern,
+            keep_history: true,
+            // dictations can hold patient data; keep them only briefly unless the user decides otherwise
+            retention_days: 7,
+            overlay: true,
+        }
+    }
+}
+
+pub const PROFILES: [&str; 2] = ["medizin", "allgemein"];
+pub const PUNCTUATION: [&str; 2] = ["auto", "spoken"];
+pub const SPELLING: [&str; 2] = ["neu", "alt"];
+
+impl Settings {
+    pub fn load(path: &Path) -> Self {
+        let Ok(text) = std::fs::read_to_string(path) else { return Self::default() };
+        match toml::from_str::<Settings>(&text) {
+            Ok(s) => s.sanitized(),
+            Err(e) => {
+                log::warn!("{}: {e}; using defaults", path.display());
+                Self::default()
+            }
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let text = toml::to_string(self).map_err(std::io::Error::other)?;
+        write_atomic(path, text.as_bytes())
+    }
+
+    fn sanitized(mut self) -> Self {
+        let d = Self::default();
+        if !PROFILES.contains(&self.profile.as_str()) {
+            self.profile = d.profile;
+        }
+        if !PUNCTUATION.contains(&self.punctuation.as_str()) {
+            self.punctuation = d.punctuation;
+        }
+        if !SPELLING.contains(&self.spelling.as_str()) {
+            self.spelling = d.spelling;
+        }
+        self.retention_days = self.retention_days.clamp(1, 3650);
+        self
+    }
+}
+
+pub fn config_dir() -> PathBuf {
+    std::env::var_os("TACIRA_CONFIG_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| dirs::config_dir().unwrap_or_else(|| PathBuf::from(".")).join("tacira"))
+}
+
+pub fn data_dir() -> PathBuf {
+    std::env::var_os("TACIRA_DATA_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("tacira"))
+}
+
+/// Write to a temp file and rename, so a crash never leaves half a file behind.
+pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, data)?;
+    std::fs::rename(tmp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_file_gives_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(Settings::load(&dir.path().join("nope.toml")), Settings::default());
+    }
+
+    #[test]
+    fn round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("sub/client.toml");
+        let s = Settings {
+            profile: "allgemein".into(),
+            spelling: "alt".into(),
+            target: Target::Tacira,
+            retention_days: 30,
+            ..Default::default()
+        };
+        s.save(&p).unwrap();
+        assert_eq!(Settings::load(&p), s);
+    }
+
+    #[test]
+    fn broken_file_gives_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("client.toml");
+        std::fs::write(&p, "profile = [kaputt").unwrap();
+        assert_eq!(Settings::load(&p), Settings::default());
+    }
+
+    #[test]
+    fn invalid_values_are_corrected_and_missing_keys_defaulted() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("client.toml");
+        std::fs::write(&p, "profile = \"kochen\"\nspelling = \"mittel\"\nretention_days = 0\n").unwrap();
+        let s = Settings::load(&p);
+        assert_eq!(s.profile, "medizin");
+        assert_eq!(s.spelling, "neu");
+        assert_eq!(s.retention_days, 1);
+        assert!(s.keep_history);
+    }
+}

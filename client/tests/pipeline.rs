@@ -56,7 +56,12 @@ async fn dictation_through_real_engine() -> Result<()> {
     let rec = Recorder::default();
     let mut controller = Controller::new(Some(Box::new(rec.clone())));
     controller.set_listening(true);
-    link.tx.send(Outgoing::Start { context: String::new() })?;
+    link.tx.send(Outgoing::Start {
+        context: String::new(),
+        profile: "medizin".into(),
+        punctuation: "auto".into(),
+        spelling: "neu".into(),
+    })?;
 
     let mut wav = hound::WavReader::open(root.join("tests/fixtures/diktat.wav"))?;
     let samples: Vec<i16> = wav.samples::<i16>().collect::<Result<_, _>>()?;

@@ -19,6 +19,7 @@ pub enum EngineEvent {
     Undo { chars: usize },
     Command { name: String },
     Stopped,
+    Reloaded,
     Pong,
     Error { message: String },
     Discard,
@@ -29,16 +30,24 @@ pub enum EngineEvent {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outgoing {
-    Start { context: String },
+    Start { context: String, profile: String, punctuation: String, spelling: String },
     Stop,
+    Reload,
     Audio(Vec<i16>),
 }
 
 impl Outgoing {
     pub fn to_message(&self) -> Message {
         match self {
-            Outgoing::Start { context } => Message::text(serde_json::json!({"type": "start", "context": context}).to_string()),
+            Outgoing::Start { context, profile, punctuation, spelling } => Message::text(
+                serde_json::json!({
+                    "type": "start", "context": context, "profile": profile,
+                    "punctuation": punctuation, "spelling": spelling,
+                })
+                .to_string(),
+            ),
             Outgoing::Stop => Message::text(r#"{"type":"stop"}"#),
+            Outgoing::Reload => Message::text(r#"{"type":"reload"}"#),
             Outgoing::Audio(samples) => {
                 Message::binary(samples.iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<u8>>())
             }
@@ -107,7 +116,12 @@ pub async fn connect_or_start(url: &str, wait: Duration) -> Result<(Link, Option
     }
     let (prog, args) = engine_command().ok_or_else(|| anyhow!("engine not running and no way to start it found"))?;
     log::info!("starting engine: {prog} {}", args.join(" "));
-    let mut child = tokio::process::Command::new(prog).args(args).kill_on_drop(true).spawn()?;
+    let mut child = tokio::process::Command::new(prog)
+        .args(args)
+        .env("TACIRA_CONFIG_DIR", crate::settings::config_dir())
+        .env("TACIRA_DATA_DIR", crate::settings::data_dir())
+        .kill_on_drop(true)
+        .spawn()?;
     let deadline = tokio::time::Instant::now() + wait;
     while tokio::time::Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -131,6 +145,7 @@ mod tests {
         assert_eq!(parse(r#"{"type":"final","text":" Hallo.","raw":"Hallo Punkt"}"#),
                    EngineEvent::Final { text: " Hallo.".into(), raw: "Hallo Punkt".into() });
         assert_eq!(parse(r#"{"type":"undo","chars":7}"#), EngineEvent::Undo { chars: 7 });
+        assert_eq!(parse(r#"{"type":"reloaded"}"#), EngineEvent::Reloaded);
         assert_eq!(parse(r#"{"type":"command","name":"mic_off"}"#), EngineEvent::Command { name: "mic_off".into() });
         assert!(matches!(parse("kaputt"), EngineEvent::Error { .. }));
         assert!(matches!(parse(r#"{"type":"neu"}"#), EngineEvent::Error { .. }));
@@ -146,9 +161,18 @@ mod tests {
 
     #[test]
     fn start_message_carries_context() {
-        let m = Outgoing::Start { context: "Befund:\n".into() }.to_message();
+        let m = Outgoing::Start {
+            context: "Befund:\n".into(),
+            profile: "allgemein".into(),
+            punctuation: "spoken".into(),
+            spelling: "alt".into(),
+        }
+        .to_message();
         let v: serde_json::Value = serde_json::from_str(m.to_text().unwrap()).unwrap();
         assert_eq!(v["type"], "start");
         assert_eq!(v["context"], "Befund:\n");
+        assert_eq!(v["profile"], "allgemein");
+        assert_eq!(v["punctuation"], "spoken");
+        assert_eq!(v["spelling"], "alt");
     }
 }

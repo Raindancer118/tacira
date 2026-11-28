@@ -38,11 +38,17 @@ fn status(state: State, message: impl Into<String>) -> Action {
 pub struct Controller {
     injector: Option<Box<dyn Injector>>,
     listening: bool,
+    /// false: the text goes into Tacira's own editor, nothing is typed into other programs
+    typing: bool,
 }
 
 impl Controller {
     pub fn new(injector: Option<Box<dyn Injector>>) -> Self {
-        Self { injector, listening: false }
+        Self { injector, listening: false, typing: true }
+    }
+
+    pub fn set_typing(&mut self, typing: bool) {
+        self.typing = typing;
     }
 
     pub fn set_listening(&mut self, on: bool) -> Action {
@@ -56,18 +62,23 @@ impl Controller {
             EngineEvent::Speech => vec![status(State::Speaking, "Spricht …")],
             EngineEvent::Partial { text } => vec![Action::Ui(UiEvent::Partial { text })],
             EngineEvent::Final { text, .. } => self.type_text(text),
+            EngineEvent::Undo { chars } if !self.typing => {
+                vec![Action::Ui(UiEvent::Removed { chars }), self.back_to_listening()]
+            }
             EngineEvent::Undo { chars } => match self.injector.as_mut().map(|i| i.backspace(chars)) {
                 Some(Err(e)) => vec![status(State::Error, format!("Löschen fehlgeschlagen: {e}"))],
                 _ => vec![Action::Ui(UiEvent::Removed { chars }), self.back_to_listening()],
             },
             EngineEvent::Command { name } if name == "mic_off" => vec![Action::StopMic],
-            EngineEvent::Command { .. } | EngineEvent::Pong | EngineEvent::Discard => {
+            EngineEvent::Command { .. } | EngineEvent::Pong | EngineEvent::Discard | EngineEvent::Reloaded => {
                 if self.listening { vec![self.back_to_listening()] } else { vec![] }
             }
             EngineEvent::Stopped => {
                 self.listening = false;
                 vec![status(State::Idle, "Bereit")]
             }
+            // e.g. an unknown snippet: report it, but a running dictation goes on
+            EngineEvent::Error { message } if self.listening => vec![status(State::Listening, message)],
             EngineEvent::Error { message } => vec![status(State::Error, message)],
             EngineEvent::Disconnected => {
                 self.listening = false;
@@ -81,6 +92,9 @@ impl Controller {
     }
 
     fn type_text(&mut self, text: String) -> Vec<Action> {
+        if !self.typing {
+            return vec![Action::Ui(UiEvent::Typed { text }), self.back_to_listening()];
+        }
         let Some(injector) = self.injector.as_mut() else {
             return vec![status(State::Error, "Kein Weg gefunden, Text einzugeben")];
         };
@@ -162,6 +176,26 @@ mod tests {
     fn missing_injector_is_reported_not_panicking() {
         let mut c = Controller::new(None);
         assert!(matches!(c.on_event(fin("x"))[0], Action::Ui(UiEvent::Status { state: State::Error, .. })));
+    }
+
+    #[test]
+    fn tacira_target_types_nothing_but_reports_text() {
+        let rec = Recorder::default();
+        let mut c = Controller::new(Some(Box::new(rec.clone())));
+        c.set_typing(false);
+        c.set_listening(true);
+        let acts = c.on_event(fin("Für die Bachelorarbeit."));
+        assert_eq!(acts[0], Action::Ui(UiEvent::Typed { text: "Für die Bachelorarbeit.".into() }));
+        c.on_event(EngineEvent::Undo { chars: 3 });
+        assert_eq!(*rec.0.lock().unwrap(), "");
+    }
+
+    #[test]
+    fn engine_error_while_listening_keeps_dictation_alive() {
+        let mut c = Controller::new(None);
+        c.set_listening(true);
+        let acts = c.on_event(EngineEvent::Error { message: "Textbaustein „Leber“ nicht gefunden".into() });
+        assert!(matches!(&acts[0], Action::Ui(UiEvent::Status { state: State::Listening, message }) if message.contains("Leber")));
     }
 
     #[test]

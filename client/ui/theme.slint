@@ -1,0 +1,99 @@
+import "fonts/PlusJakartaSans-Regular.ttf";
+import "fonts/PlusJakartaSans-SemiBold.ttf";
+
+export enum Mode { connecting, idle, listening, speaking, finishing, offline, error }
+
+export global Theme {
+    out property <color> bg: #121417;
+    out property <color> surface: #181b1f;
+    out property <color> line: #2a2e34;
+    out property <color> text: #e6e8eb;
+    out property <color> muted: #8b929b;
+    out property <color> accent: #4fb3a6;   // ready
+    out property <color> rec: #d9534f;      // microphone live
+}
+
+// The brand's i-dot doubles as the status light.
+export component Wordmark inherits Rectangle {
+    in property <Mode> mode;
+    // geometry of the dot as fractions of wortmarke.svg (from docs/marke/outline.py)
+    property <float> dot-x: 0.6144;
+    property <float> dot-y: 0.1515;
+    property <float> dot-r: 0.0346;
+    property <bool> pulsing: mode == Mode.speaking;
+    width: self.height * 3.0842;
+
+    Image {
+        source: @image-url("wortmarke.svg");
+        width: parent.width;
+        height: parent.height;
+        colorize: Theme.text;
+    }
+    dot := Rectangle {
+        property <length> r: parent.width * dot-r;
+        x: parent.width * dot-x - r;
+        y: parent.height * dot-y - r;
+        width: 2 * r;
+        height: 2 * r;
+        border-radius: r;
+        background: mode == Mode.idle ? Theme.accent
+            : (mode == Mode.listening || mode == Mode.speaking || mode == Mode.finishing) ? Theme.rec
+            : mode == Mode.connecting ? Theme.muted
+            : transparent;
+        border-width: (mode == Mode.offline || mode == Mode.error) ? 1px : 0px;
+        border-color: Theme.rec;
+        opacity: mode == Mode.finishing ? 0.5 : 1.0;
+        animate opacity { duration: 150ms; }
+    }
+    // soft halo while speech is detected, instead of a blinking dot
+    Rectangle {
+        property <length> r: dot.r * 2.2;
+        x: dot.x + dot.r - r;
+        y: dot.y + dot.r - r;
+        width: 2 * r;
+        height: 2 * r;
+        border-radius: r;
+        background: Theme.rec;
+        opacity: pulsing ? 0.22 : 0;
+        animate opacity { duration: 200ms; }
+    }
+}
+
+export component TButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> active;
+    callback clicked();
+    height: 32px;
+    width: label.preferred-width + 30px;
+    border-radius: 6px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: !enabled ? Theme.line : active ? Theme.rec : area.has-hover ? Theme.muted : Theme.line;
+    label := Text {
+        text: root.text;
+        color: !enabled ? Theme.muted : active ? Theme.rec : Theme.text;
+        font-size: 14px;
+        vertical-alignment: center;
+    }
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> tooltip;
+    callback clicked();
+    width: 22px;
+    height: 22px;
+    border-radius: 4px;
+    background: area.has-hover ? Theme.surface : transparent;
+    accessible-role: button;
+    accessible-label: tooltip;
+    Text { text: glyph; color: area.has-hover ? Theme.text : Theme.muted; font-size: 15px; }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
