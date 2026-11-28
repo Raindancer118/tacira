@@ -19,7 +19,7 @@ Einstellungen (alle optional) in `~/.config/dictum/config.toml`:
 
 ```toml
 recognizer = "auto"   # auto | hybrid | whisper | parakeet
-port = 8765
+port = 47615
 end_silence_ms = 700
 ```
 

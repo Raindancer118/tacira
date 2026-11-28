@@ -16,7 +16,7 @@ class Settings:
     compute_type: str = "int8_float16"
     language: str = "de"
     host: str = "127.0.0.1"
-    port: int = 8765
+    port: int = 47615
     vocabulary_file: str = str(CONFIG_DIR / "vocabulary.txt")
     replacements_file: str = str(CONFIG_DIR / "replacements.txt")
     end_silence_ms: int = 700
