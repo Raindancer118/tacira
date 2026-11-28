@@ -7,14 +7,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from dictum_engine.config import Settings
-from dictum_engine.server import build_engine
-from dictum_engine.vad import SileroFrameVad
+from tacira_engine.config import Settings
+from tacira_engine.server import build_engine
+from tacira_engine.vad import SileroFrameVad
 
 FIXTURE = Path(__file__).parent / "fixtures" / "diktat.wav"
 settings = Settings.load()
 pytestmark = pytest.mark.skipif(
-    not Path(settings.model).exists() or os.environ.get("DICTUM_SKIP_MODEL"), reason="model not installed")
+    not Path(settings.model).exists() or os.environ.get("TACIRA_SKIP_MODEL"), reason="model not installed")
 
 
 def load_wav(path):

@@ -892,28 +892,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dictum"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "cpal",
- "enigo",
- "env_logger",
- "futures-util",
- "hound",
- "log",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-single-instance",
- "tokio",
- "tokio-tungstenite",
- "which",
-]
-
-[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3945,6 +3923,28 @@ dependencies = [
  "pkg-config",
  "toml 0.8.2",
  "version-compare",
+]
+
+[[package]]
+name = "tacira"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cpal",
+ "enigo",
+ "env_logger",
+ "futures-util",
+ "hound",
+ "log",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-single-instance",
+ "tokio",
+ "tokio-tungstenite",
+ "which",
 ]
 
 [[package]]

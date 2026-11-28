@@ -4,7 +4,7 @@ import json
 import numpy as np
 import websockets
 
-from dictum_engine.server import Engine, serve
+from tacira_engine.server import Engine, serve
 from tests.test_segmenter import fake_vad, frames
 from tests.test_session import ScriptedTranscriber
 

@@ -86,7 +86,7 @@ impl Capture {
         let stop = Arc::new(AtomicBool::new(false));
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<String>>();
         let flag = stop.clone();
-        let thread = std::thread::Builder::new().name("dictum-mic".into()).spawn(move || {
+        let thread = std::thread::Builder::new().name("tacira-mic".into()).spawn(move || {
             let stream = match open_stream(tx) {
                 Ok((stream, name)) => {
                     let _ = ready_tx.send(Ok(name));

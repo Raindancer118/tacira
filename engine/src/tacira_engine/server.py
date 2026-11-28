@@ -19,7 +19,7 @@ from .postprocess import Replacements
 from .segmenter import SegmenterConfig
 from .session import Session
 
-log = logging.getLogger("dictum")
+log = logging.getLogger("tacira")
 
 
 class Engine:
@@ -71,7 +71,7 @@ async def handle(engine: Engine, ws):
                 await ws.send(json.dumps({"type": "stopped"}))
 
     task = asyncio.create_task(worker())
-    await ws.send(json.dumps({"type": "ready", "version": version("dictum-engine")}))
+    await ws.send(json.dumps({"type": "ready", "version": version("tacira-engine")}))
     try:
         async for raw in ws:
             if isinstance(raw, bytes):
@@ -118,8 +118,8 @@ def build_engine(settings: Settings) -> Engine:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(prog="dictum-engine", description="Local speech recognition for live dictation.")
-    ap.add_argument("--config", type=Path, help="config.toml (default ~/.config/dictum/config.toml)")
+    ap = argparse.ArgumentParser(prog="tacira-engine", description="Local speech recognition for live dictation.")
+    ap.add_argument("--config", type=Path, help="config.toml (default ~/.config/tacira/config.toml)")
     ap.add_argument("--port", type=int)
     ap.add_argument("--recognizer", choices=["auto", "hybrid", "whisper", "parakeet"])
     ap.add_argument("-v", "--verbose", action="store_true")

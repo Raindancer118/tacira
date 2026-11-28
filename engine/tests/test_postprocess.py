@@ -1,6 +1,6 @@
 import pytest
 
-from dictum_engine.postprocess import Composer, Replacements, apply_spoken_commands, is_hallucination
+from tacira_engine.postprocess import Composer, Replacements, apply_spoken_commands, is_hallucination
 
 
 @pytest.mark.parametrize("raw, expected", [

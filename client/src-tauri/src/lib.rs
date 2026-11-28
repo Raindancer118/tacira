@@ -26,7 +26,7 @@ struct Shared {
 type AppState = Mutex<Shared>;
 
 fn emit(app: &AppHandle, ev: UiEvent) {
-    let _ = app.emit("dictum", ev);
+    let _ = app.emit("tacira", ev);
 }
 
 fn apply(app: &AppHandle, actions: Vec<Action>) {
@@ -91,7 +91,7 @@ async fn run_engine(app: AppHandle, smoke_test: bool) {
         }
     });
 
-    let url = std::env::var("DICTUM_ENGINE_URL").unwrap_or_else(|_| engine::DEFAULT_URL.into());
+    let url = std::env::var("TACIRA_ENGINE_URL").unwrap_or_else(|_| engine::DEFAULT_URL.into());
     loop {
         emit(&app, UiEvent::Status { state: State::Connecting, message: "Starte Spracherkennung …".into() });
         let (mut link, _child) = match engine::connect_or_start(&url, ENGINE_START_TIMEOUT).await {
@@ -140,7 +140,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
-            // `dictum --toggle` from a desktop shortcut (Wayland has no global hotkeys for apps)
+            // `tacira --toggle` from a desktop shortcut (Wayland has no global hotkeys for apps)
             if args.iter().any(|a| a == "--toggle") {
                 if let Err(e) = toggle_listening(app) {
                     emit(app, UiEvent::Status { state: State::Error, message: e });
@@ -166,7 +166,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![toggle])
         .run(tauri::generate_context!())
-        .expect("error while running dictum");
+        .expect("error while running tacira");
 }
 
 fn register_shortcut(app: &AppHandle) {
@@ -184,7 +184,7 @@ fn register_shortcut(app: &AppHandle) {
     let result = plugin.map_err(|e| e.to_string()).and_then(|p| app.plugin(p).map_err(|e| e.to_string()));
     match result {
         Ok(()) => log::info!("global shortcut {SHORTCUT}"),
-        // Wayland compositors refuse global grabs; `dictum --toggle` covers that case
-        Err(e) => log::warn!("global shortcut unavailable ({e}); bind `dictum --toggle` instead"),
+        // Wayland compositors refuse global grabs; `tacira --toggle` covers that case
+        Err(e) => log::warn!("global shortcut unavailable ({e}); bind `tacira --toggle` instead"),
     }
 }

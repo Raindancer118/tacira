@@ -1,6 +1,6 @@
 import numpy as np
 
-from dictum_engine.segmenter import FRAME, SAMPLE_RATE, Segmenter, SegmenterConfig
+from tacira_engine.segmenter import FRAME, SAMPLE_RATE, Segmenter, SegmenterConfig
 
 SPEECH, SILENCE = 0.9, 0.05
 

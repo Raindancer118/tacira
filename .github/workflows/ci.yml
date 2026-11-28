@@ -18,7 +18,7 @@ jobs:
       # the real-model tests need ~2 GB of models and skip themselves without them
       - run: uv run pytest -q
         env:
-          DICTUM_SKIP_MODEL: "1"
+          TACIRA_SKIP_MODEL: "1"
 
   client:
     strategy:

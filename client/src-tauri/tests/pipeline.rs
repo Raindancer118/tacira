@@ -1,12 +1,12 @@
 //! Client <-> real engine: streams the engine's test recording like a microphone and checks what gets typed.
-//! Needs the engine checkout and models; run with DICTUM_E2E=1 (CI skips it).
+//! Needs the engine checkout and models; run with TACIRA_E2E=1 (CI skips it).
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::Result;
-use dictum_lib::controller::Controller;
-use dictum_lib::engine::{self, EngineEvent, Outgoing};
-use dictum_lib::inject::Injector;
+use tacira_lib::controller::Controller;
+use tacira_lib::engine::{self, EngineEvent, Outgoing};
+use tacira_lib::inject::Injector;
 
 #[derive(Clone, Default)]
 struct Recorder(Arc<Mutex<String>>);
@@ -30,8 +30,8 @@ impl Injector for Recorder {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn dictation_through_real_engine() -> Result<()> {
-    if std::env::var("DICTUM_E2E").is_err() {
-        eprintln!("skipped: set DICTUM_E2E=1");
+    if std::env::var("TACIRA_E2E").is_err() {
+        eprintln!("skipped: set TACIRA_E2E=1");
         return Ok(());
     }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine").canonicalize()?;

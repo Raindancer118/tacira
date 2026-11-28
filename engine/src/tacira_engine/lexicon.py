@@ -73,7 +73,7 @@ class Lexicon:
 
     @classmethod
     def bundled(cls) -> "Lexicon":
-        text = resources.files("dictum_engine.data").joinpath("medizin.txt").read_text(encoding="utf-8")
+        text = resources.files("tacira_engine.data").joinpath("medizin.txt").read_text(encoding="utf-8")
         return cls(l for l in text.splitlines() if not l.startswith("#"))
 
     def merged(self, other: "Lexicon") -> "Lexicon":

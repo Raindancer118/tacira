@@ -35,5 +35,5 @@ jobs:
         with:
           projectPath: client
           tagName: ${{ github.ref_name }}
-          releaseName: dictum ${{ github.ref_name }}
+          releaseName: Tacira ${{ github.ref_name }}
           releaseDraft: true

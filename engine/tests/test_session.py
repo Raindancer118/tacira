@@ -1,9 +1,9 @@
 import numpy as np
 
-from dictum_engine.postprocess import Replacements
-from dictum_engine.segmenter import SAMPLE_RATE, SegmenterConfig
-from dictum_engine.session import Session
-from dictum_engine.transcriber import Result
+from tacira_engine.postprocess import Replacements
+from tacira_engine.segmenter import SAMPLE_RATE, SegmenterConfig
+from tacira_engine.session import Session
+from tacira_engine.transcriber import Result
 from tests.test_segmenter import fake_vad, frames
 
 
@@ -112,7 +112,7 @@ def test_audio_from_int16_bytes():
 
 
 def test_lexicon_correction_before_replacements():
-    from dictum_engine.lexicon import Lexicon
+    from tacira_engine.lexicon import Lexicon
     s, _ = make(["Therapie mit Pantobrazol Punkt"], lexicon=Lexicon(["Pantoprazol"]),
                 replacements="Pantoprazol => Pantoprazol (Pantozol)")
     assert run(s, utterance())[-1]["text"] == "Therapie mit Pantoprazol (Pantozol)."

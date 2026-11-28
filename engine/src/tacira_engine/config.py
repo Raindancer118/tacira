@@ -1,11 +1,11 @@
-"""Settings from ~/.config/dictum/config.toml; every key is optional."""
+"""Settings from ~/.config/tacira/config.toml; every key is optional."""
 import os
 import tomllib
 from dataclasses import dataclass, fields
 from pathlib import Path
 
-CONFIG_DIR = Path(os.environ.get("DICTUM_CONFIG_DIR", Path.home() / ".config" / "dictum"))
-DATA_DIR = Path(os.environ.get("DICTUM_DATA_DIR", Path.home() / ".local" / "share" / "dictum"))
+CONFIG_DIR = Path(os.environ.get("TACIRA_CONFIG_DIR", Path.home() / ".config" / "tacira"))
+DATA_DIR = Path(os.environ.get("TACIRA_DATA_DIR", Path.home() / ".local" / "share" / "tacira"))
 
 
 @dataclass

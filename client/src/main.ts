@@ -19,7 +19,7 @@ function render() {
   count.textContent = view.words ? `${view.words} Wörter diktiert` : "";
 }
 
-listen<UiEvent>("dictum", (e) => {
+listen<UiEvent>("tacira", (e) => {
   view = reduce(view, e.payload);
   render();
 });

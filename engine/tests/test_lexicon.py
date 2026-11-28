@@ -1,6 +1,6 @@
 import pytest
 
-from dictum_engine.lexicon import Lexicon, koelner_phonetik
+from tacira_engine.lexicon import Lexicon, koelner_phonetik
 
 
 @pytest.mark.parametrize("word, code", [

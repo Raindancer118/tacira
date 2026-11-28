@@ -1,5 +1,5 @@
 [project]
-name = "dictum-engine"
+name = "tacira-engine"
 version = "0.1.0"
 description = "Add your description here"
 
@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
-dictum-engine = "dictum_engine.server:main"
+tacira-engine = "tacira_engine.server:main"
 
 [project.optional-dependencies]
 cuda = [

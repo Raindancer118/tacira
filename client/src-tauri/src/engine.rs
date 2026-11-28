@@ -80,13 +80,13 @@ pub async fn connect(url: &str) -> Result<Link> {
     Ok(Link { tx: out_tx, rx: ev_rx })
 }
 
-/// Command that starts the engine: DICTUM_ENGINE_CMD, an installed `dictum-engine`, or the dev checkout.
+/// Command that starts the engine: TACIRA_ENGINE_CMD, an installed `tacira-engine`, or the dev checkout.
 pub fn engine_command() -> Option<(String, Vec<String>)> {
-    if let Ok(cmd) = std::env::var("DICTUM_ENGINE_CMD") {
+    if let Ok(cmd) = std::env::var("TACIRA_ENGINE_CMD") {
         let mut parts = cmd.split_whitespace().map(String::from);
         return parts.next().map(|p| (p, parts.collect()));
     }
-    if let Ok(path) = which::which("dictum-engine") {
+    if let Ok(path) = which::which("tacira-engine") {
         return Some((path.to_string_lossy().into(), vec![]));
     }
     dev_engine_binary().map(|p| (p.to_string_lossy().into(), vec![]))
@@ -96,7 +96,7 @@ pub fn engine_command() -> Option<(String, Vec<String>)> {
 /// child running when the client kills it.
 pub fn dev_engine_binary() -> Option<std::path::PathBuf> {
     let venv = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/.venv");
-    let bin = if cfg!(windows) { venv.join("Scripts/dictum-engine.exe") } else { venv.join("bin/dictum-engine") };
+    let bin = if cfg!(windows) { venv.join("Scripts/tacira-engine.exe") } else { venv.join("bin/tacira-engine") };
     bin.canonicalize().ok()
 }
 

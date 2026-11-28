@@ -1,7 +1,7 @@
 import pytest
 
-from dictum_engine.recognizers import HybridRecognizer, drop_trailing_fragment, fill_gaps
-from dictum_engine.transcriber import Result
+from tacira_engine.recognizers import HybridRecognizer, drop_trailing_fragment, fill_gaps
+from tacira_engine.transcriber import Result
 
 
 @pytest.mark.parametrize("accurate, backup, expected", [
