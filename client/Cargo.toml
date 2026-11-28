@@ -1,0 +1,44 @@
+[package]
+name = "tacira"
+version = "0.1.0"
+description = "Tacira: Live-Diktat, das die Praxis nie verlässt"
+authors = ["Tom Stieh"]
+edition = "2024"
+publish = false
+
+[lib]
+name = "tacira_lib"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tacira"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+cpal = "0.18.2"
+tokio-tungstenite = "0.30.0"
+futures-util = "0.3.34"
+anyhow = "1.0.105"
+log = "0.4.35"
+env_logger = "0.11.12"
+which = "8.0.6"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "net", "io-util"] }
+slint = { version = "~1.19", features = ["unstable-winit-030"] }
+global-hotkey = "0.10.0"
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+enigo = "0.6.1"
+
+[dev-dependencies]
+hound = "3.5.1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true
+
+[build-dependencies]
+slint-build = "1.19.1"

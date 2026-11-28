@@ -34,7 +34,7 @@ async fn dictation_through_real_engine() -> Result<()> {
         eprintln!("skipped: set TACIRA_E2E=1");
         return Ok(());
     }
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine").canonicalize()?;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../engine").canonicalize()?;
     let port = 8799;
     let bin = engine::dev_engine_binary().expect("run `uv sync` in engine/ first");
     let _engine = tokio::process::Command::new(bin)

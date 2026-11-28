@@ -70,3 +70,17 @@ wordmark("#121417", "#c0392b", "tacira-wortmarke-hell-aufnahme.svg")
 icon("#121417", "#eceef0", "#4fb3a6", "tacira-icon.svg")
 icon("#f3f3f1", "#121417", "#3fa596", "tacira-icon-hell.svg")
 print("ok")
+
+def wordmark_without_dot(fill, path_out):
+    """For the app header: the dot is drawn by the UI as status light. Prints its geometry."""
+    d, w, xs = shape("tacıra")
+    cx, cy, r = dot_for(xs, 3)
+    top = min(-ASC, cy - r) - 40
+    vb = (-40, top, w + 80, (-top) + 60)
+    open(path_out, "w").write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb[0]} {vb[1]:.0f} {vb[2]:.0f} {vb[3]:.0f}"><path fill="{fill}" d="{d}"/></svg>')
+    # dot centre and radius as fractions of the viewBox, for positioning in the UI
+    print(f"dot_x={(cx - vb[0]) / vb[2]:.4f} dot_y={(cy - vb[1]) / vb[3]:.4f} dot_r_w={r / vb[2]:.4f} aspect={vb[2] / vb[3]:.4f}")
+
+
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "ui":
+    wordmark_without_dot("#eceef0", "../../client/ui/wortmarke.svg")

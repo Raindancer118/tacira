@@ -3,7 +3,16 @@
 Live-Diktat für Arztpraxen, läuft vollständig lokal. Sprache geht nie ins Netz.
 
 - `engine/` – Spracherkennung (Python): Pausen-Erkennung, Whisper/Parakeet, Fachwort-Korrektur, Sprachbefehle. Lokaler WebSocket-Dienst.
-- `client/` – Desktop-App (Tauri): Mikrofon, Diktatfenster, Texteingabe in jedes Programm.
+- `client/` – Desktop-App (Rust + Slint, natives Fenster ohne Webview): Mikrofon, Diktatfenster, Texteingabe in jedes Programm.
+
+## Client starten
+
+```
+cd client
+cargo run --release
+```
+
+Startet die Engine bei Bedarf selbst. Mikrofon an/aus: Knopf im Fenster, Strg+Alt+D (Windows/X11) oder `tacira --toggle` (unter Wayland im Compositor als Tastenkürzel binden). Klick auf die Wortmarke zeigt Version und Lizenzhinweise.
 
 ## Engine starten
 
@@ -30,6 +39,14 @@ Eigene Fachbegriffe: `~/.config/tacira/vocabulary.txt` (ein Begriff pro Zeile). 
 Punkt, Komma, Doppelpunkt, Semikolon, Fragezeichen, Ausrufezeichen, Bindestrich, Schrägstrich, Klammer auf/zu, Anführungszeichen auf/zu, neue Zeile, neuer Absatz, „streich das“ (letzte Eingabe löschen), „Mikrofon aus“.
 
 ## Tests
+
+```
+cd client && cargo test                      # schnell
+cd client && TACIRA_E2E=1 cargo test         # inkl. Durchlauf gegen die echte Engine
+./client/target/debug/tacira --smoke-test    # Starttest
+```
+
+Engine:
 
 ```
 cd engine && uv run pytest              # mit echtem Modell, falls installiert

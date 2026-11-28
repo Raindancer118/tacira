@@ -1,0 +1,241 @@
+import { AboutSlint } from "std-widgets.slint";
+import "fonts/PlusJakartaSans-Regular.ttf";
+import "fonts/PlusJakartaSans-SemiBold.ttf";
+
+export enum Mode { connecting, idle, listening, speaking, finishing, offline, error }
+
+global Theme {
+    out property <color> bg: #121417;
+    out property <color> surface: #181b1f;
+    out property <color> line: #2a2e34;
+    out property <color> text: #e6e8eb;
+    out property <color> muted: #8b929b;
+    out property <color> accent: #4fb3a6;   // ready
+    out property <color> rec: #d9534f;      // microphone live
+}
+
+// The brand's i-dot doubles as the status light.
+component Wordmark inherits Rectangle {
+    in property <Mode> mode;
+    // geometry of the dot as fractions of wortmarke.svg (from docs/marke/outline.py)
+    property <float> dot-x: 0.6144;
+    property <float> dot-y: 0.1515;
+    property <float> dot-r: 0.0346;
+    property <bool> pulsing: mode == Mode.speaking;
+    width: self.height * 3.0842;
+
+    Image {
+        source: @image-url("wortmarke.svg");
+        width: parent.width;
+        height: parent.height;
+        colorize: Theme.text;
+    }
+    dot := Rectangle {
+        property <length> r: parent.width * dot-r;
+        x: parent.width * dot-x - r;
+        y: parent.height * dot-y - r;
+        width: 2 * r;
+        height: 2 * r;
+        border-radius: r;
+        background: mode == Mode.idle ? Theme.accent
+            : (mode == Mode.listening || mode == Mode.speaking || mode == Mode.finishing) ? Theme.rec
+            : mode == Mode.connecting ? Theme.muted
+            : transparent;
+        border-width: (mode == Mode.offline || mode == Mode.error) ? 1px : 0px;
+        border-color: Theme.rec;
+        opacity: mode == Mode.finishing ? 0.5 : 1.0;
+        animate opacity { duration: 150ms; }
+    }
+    // soft halo while speech is detected, instead of a blinking dot
+    Rectangle {
+        property <length> r: dot.r * 2.2;
+        x: dot.x + dot.r - r;
+        y: dot.y + dot.r - r;
+        width: 2 * r;
+        height: 2 * r;
+        border-radius: r;
+        background: Theme.rec;
+        opacity: pulsing ? 0.22 : 0;
+        animate opacity { duration: 200ms; }
+    }
+}
+
+component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> active;
+    callback clicked();
+    height: 32px;
+    width: label.preferred-width + 30px;
+    border-radius: 6px;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: !enabled ? Theme.line : active ? Theme.rec : area.has-hover ? Theme.muted : Theme.line;
+    label := Text {
+        text: root.text;
+        color: !enabled ? Theme.muted : active ? Theme.rec : Theme.text;
+        font-size: 14px;
+        vertical-alignment: center;
+    }
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component IconButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> tooltip;
+    callback clicked();
+    width: 22px;
+    height: 22px;
+    border-radius: 4px;
+    background: area.has-hover ? Theme.surface : transparent;
+    accessible-role: button;
+    accessible-label: tooltip;
+    Text { text: glyph; color: area.has-hover ? Theme.text : Theme.muted; font-size: 15px; }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component AppWindow inherits Window {
+    in property <Mode> mode: Mode.connecting;
+    in property <string> status: "Starte Spracherkennung …";
+    in property <string> preview;
+    in property <bool> preview-partial;
+    in property <string> count;
+    in property <bool> can-toggle;
+    in property <bool> listening;
+    in property <string> button-label: "Diktat starten";
+    in property <string> shortcut: "Strg Alt D";
+    in property <string> version;
+    in-out property <bool> show-about;
+    callback toggle();
+    callback drag();
+    callback quit();
+
+    title: "Tacira";
+    icon: @image-url("../icons/128x128.png");
+    no-frame: true;
+    always-on-top: true;
+    width: 460px;
+    height: 148px;
+    background: Theme.bg;
+    default-font-family: "Plus Jakarta Sans";
+    default-font-size: 14px;
+
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: 10px;
+        clip: true;
+
+        if !show-about: VerticalLayout {
+            header := HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 8px;
+                height: 44px;
+                spacing: 12px;
+                alignment: stretch;
+                VerticalLayout {
+                    alignment: center;
+                    Wordmark {
+                        mode: root.mode;
+                        height: 17px;
+                        accessible-role: button;
+                        accessible-label: "Über Tacira";
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.show-about = true; }
+                        }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    // dragging the frameless window by its header
+                    TouchArea {
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                root.drag();
+                            }
+                        }
+                    }
+                    Text {
+                        x: 0;
+                        width: parent.width;
+                        text: root.status;
+                        color: root.mode == Mode.error || root.mode == Mode.offline ? Theme.rec : Theme.muted;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        accessible-role: text;
+                    }
+                }
+                if root.shortcut != "": VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: kbd.preferred-width + 12px;
+                        height: 20px;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        border-radius: 4px;
+                        kbd := Text { text: root.shortcut; color: Theme.muted; font-size: 11px; }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        glyph: "×";
+                        tooltip: "Tacira beenden";
+                        clicked => { root.quit(); }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                Text {
+                    text: root.preview;
+                    color: root.preview-partial ? Theme.muted : Theme.text;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+            }
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                padding-bottom: 12px;
+                spacing: 12px;
+                VerticalLayout { alignment: center; Button {
+                    text: root.button-label;
+                    enabled: root.can-toggle;
+                    active: root.listening;
+                    clicked => { root.toggle(); }
+                } }
+                Rectangle { horizontal-stretch: 1; }
+                Text { text: root.count; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+            }
+        }
+
+        if show-about: Rectangle {
+          TouchArea { clicked => { root.show-about = false; } }
+          HorizontalLayout {
+            padding: 14px;
+            spacing: 14px;
+            VerticalLayout {
+                spacing: 4px;
+                alignment: start;
+                Text { text: "Tacira " + root.version; color: Theme.text; font-weight: 600; }
+                Text { text: "© 2026 Tom Stieh. Alle Rechte vorbehalten."; color: Theme.muted; font-size: 12px; }
+                Text {
+                    text: "Spracherkennung: Whisper (MIT, OpenAI), Parakeet TDT v3 (CC BY 4.0, NVIDIA). Schrift: Plus Jakarta Sans (OFL).";
+                    color: Theme.muted;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+            }
+            AboutSlint { width: 120px; }
+          }
+        }
+    }
+}

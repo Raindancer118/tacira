@@ -11,29 +11,31 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest]
+        include:
+          - os: ubuntu-22.04
+            binary: tacira
+            asset: tacira-linux-x86_64
+          - os: windows-latest
+            binary: tacira.exe
+            asset: tacira-windows-x86_64.exe
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: client
     steps:
       - uses: actions/checkout@v4
       - name: Linux build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libxdo-dev
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: client/pnpm-lock.yaml
+          sudo apt-get install -y libasound2-dev libfontconfig1-dev libxkbcommon-dev libxdo-dev
       - uses: dtolnay/rust-toolchain@stable
-      - run: pnpm install --frozen-lockfile
-        working-directory: client
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: cargo build --release
+      - name: Rename binary
+        shell: bash
+        run: cp target/release/${{ matrix.binary }} ${{ matrix.asset }}
+      - uses: softprops/action-gh-release@v2
         with:
-          projectPath: client
-          tagName: ${{ github.ref_name }}
-          releaseName: Tacira ${{ github.ref_name }}
-          releaseDraft: true
+          draft: true
+          name: Tacira ${{ github.ref_name }}
+          files: client/${{ matrix.asset }}

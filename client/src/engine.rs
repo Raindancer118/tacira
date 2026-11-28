@@ -95,7 +95,7 @@ pub fn engine_command() -> Option<(String, Vec<String>)> {
 /// The engine inside the dev checkout's venv. Started directly: `uv run` would leave the Python
 /// child running when the client kills it.
 pub fn dev_engine_binary() -> Option<std::path::PathBuf> {
-    let venv = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/.venv");
+    let venv = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../engine/.venv");
     let bin = if cfg!(windows) { venv.join("Scripts/tacira-engine.exe") } else { venv.join("bin/tacira-engine") };
     bin.canonicalize().ok()
 }
