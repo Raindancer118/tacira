@@ -2,6 +2,7 @@
 import logging
 import re
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 
 import numpy as np
@@ -96,12 +97,15 @@ class HybridRecognizer:
 
     def __init__(self, preview, final):
         self.preview, self.final = preview, final
+        # the cross-check on the CPU model runs while the GPU model works, not after it
+        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tacira-backup")
 
     def transcribe(self, audio: np.ndarray, prompt: str = "", final: bool = True) -> Result:
         if not final:
             return self.preview.transcribe(audio, prompt, False)
+        pending = self._pool.submit(self.preview.transcribe, audio, prompt, True)
         r = self.final.transcribe(audio, prompt, True)
-        backup = self.preview.transcribe(audio, prompt, True)
+        backup = pending.result()
         if r.probably_noise and not backup.text:
             return r
         return Result(fill_gaps(r.text, backup.text), r.no_speech_prob, r.avg_logprob)

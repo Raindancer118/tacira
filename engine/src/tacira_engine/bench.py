@@ -120,6 +120,7 @@ def main() -> None:
     ap.add_argument("--set", choices=["corti", "dev"], default="corti",
                     help="corti: evaluation only (licence); dev: own recordings, fine for tuning")
     ap.add_argument("--beam", type=int, default=None, help="Whisper beam size for finals")
+    ap.add_argument("--model", help="Whisper model directory (CTranslate2) instead of the configured one")
     ap.add_argument("--out", type=Path, help="write per-sample results as JSON")
     a = ap.parse_args()
 
@@ -127,6 +128,8 @@ def main() -> None:
 
     s = Settings.load()
     s.recognizer = a.recognizer
+    if a.model:
+        s.model = a.model
     s.vocabulary_file = s.replacements_file = s.snippets_file = "/nonexistent"  # measure the product defaults
     engine = build_engine(s)
     if a.beam:

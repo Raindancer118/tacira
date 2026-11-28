@@ -58,3 +58,21 @@ def test_hybrid_final_fills_gaps_from_preview_model():
 ])
 def test_drop_trailing_fragment(text, expected):
     assert drop_trailing_fragment(text) == expected
+
+
+class Slow:
+    def __init__(self, text, seconds):
+        self.text, self.seconds = text, seconds
+
+    def transcribe(self, audio, prompt="", final=True):
+        import time
+        time.sleep(self.seconds)
+        return Result(self.text)
+
+
+def test_hybrid_runs_both_models_in_parallel():
+    import time
+    h = HybridRecognizer(Slow("Der Patient kommt", 0.4), Slow("Der Patient kommt", 0.5))
+    t0 = time.monotonic()
+    assert h.transcribe(None, final=True).text == "Der Patient kommt"
+    assert time.monotonic() - t0 < 0.8
