@@ -107,3 +107,47 @@ def test_reload_is_acknowledged():
         await ws.send(json.dumps({"type": "reload"}))
         assert (await collect(ws, "reloaded"))[-1]["type"] == "reloaded"
     run_server_test(t)
+
+
+class SlowFinals:
+    """Finals take long (like Whisper on a small GPU); partials are quick."""
+
+    def __init__(self):
+        self.finals = 0
+
+    def transcribe(self, audio, prompt="", final=True):
+        import time
+        from tacira_engine.transcriber import Result
+        if final:
+            time.sleep(1.5)
+            self.finals += 1
+            return Result(f"Satz {self.finals} Punkt")
+        return Result("Vorschau")
+
+
+def test_preview_keeps_flowing_while_a_final_is_computed():
+    async def main():
+        engine = Engine(SlowFinals(), lambda: fake_vad)
+        server = await serve(engine, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        try:
+            async with websockets.connect(f"ws://127.0.0.1:{port}") as ws:
+                await collect(ws, "ready")
+                await ws.send(json.dumps({"type": "start"}))
+                # first utterance ends, its final takes 1.5 s; meanwhile the second one is spoken.
+                # 100 ms chunks in real time, like the client's microphone
+                audio = np.concatenate([frames(1.0, True), frames(0.8, False), frames(1.6, True)])
+                for i in range(0, len(audio), 1600):
+                    await ws.send(pcm(audio[i:i + 1600]))
+                    await asyncio.sleep(0.1)
+                events = await collect(ws, "final", timeout=5)
+                before_final = [e["type"] for e in events]
+                assert before_final.count("partial") >= 2, before_final
+                await ws.send(json.dumps({"type": "stop"}))
+                rest = await collect(ws, "stopped", timeout=6)
+                texts = [e["text"] for e in events + rest if e["type"] == "final"]
+                assert texts == ["Satz 1.", " Satz 2."]
+        finally:
+            server.close()
+            await server.wait_closed()
+    asyncio.run(main())

@@ -26,7 +26,7 @@ log = logging.getLogger("tacira")
 
 
 class Engine:
-    """Shared models; one Session per connection. The model lock keeps GPU calls serial."""
+    """Shared models; one Session per connection. Each recognizer serializes its own calls."""
 
     def __init__(self, transcriber, vad_factory, replacements=None, lexicon=None, segmenter_config=None,
                  user_lexicon=None, snippets=None, loader=None):
@@ -38,7 +38,7 @@ class Engine:
         self.lock = threading.Lock()
 
     def session(self) -> Session:
-        return Session(_Locked(self.transcriber, self.lock), self.vad_factory(), self.replacements,
+        return Session(self.transcriber, self.vad_factory(), self.replacements,
                        self.segmenter_config, self.lexicon, self.user_lexicon, self.snippets)
 
     def reload(self) -> None:
@@ -46,23 +46,41 @@ class Engine:
             self.lexicon, self.user_lexicon, self.replacements, self.snippets = self.loader()
 
 
-class _Locked:
-    def __init__(self, inner, lock):
-        self.inner, self.lock = inner, lock
-
-    def transcribe(self, *a, **kw):
-        with self.lock:
-            return self.inner.transcribe(*a, **kw)
-
-
 async def handle(engine: Engine, ws):
     session = engine.session()
-    inbox: asyncio.Queue = asyncio.Queue()
+    inbox: asyncio.Queue = asyncio.Queue()    # audio and control, in arrival order
+    finals: asyncio.Queue = asyncio.Queue()   # finished utterances; slow recognition happens here
 
     async def send(events):
         for ev in events:
             if ev["type"] != "discard":
                 await ws.send(json.dumps(ev, ensure_ascii=False))
+
+    async def route(events):
+        """Live events go out at once, utterances queue up for the finals worker."""
+        for ev in events:
+            if ev["type"].startswith("_"):
+                await finals.put(ev)
+            elif ev["type"] != "discard":
+                await ws.send(json.dumps(ev, ensure_ascii=False))
+
+    async def finals_worker():
+        while True:
+            item = await finals.get()
+            try:
+                if item is None:
+                    return
+                kind = item["type"]
+                if kind == "_utterance":
+                    await send(await asyncio.to_thread(session.finalize, item["audio"]))
+                elif kind == "_flush":
+                    await send(await asyncio.to_thread(session.flush_pending))
+                elif kind == "_stopped":
+                    await ws.send(json.dumps({"type": "stopped"}))
+                elif kind == "_call":
+                    await item["fn"]()
+            finally:
+                finals.task_done()
 
     async def worker():
         while True:
@@ -71,22 +89,26 @@ async def handle(engine: Engine, ws):
                 return
             kind, payload = msg
             if kind == "audio":
-                # under backlog the preview is pointless; finals still go through in order
+                # under backlog the preview is pointless; utterances still go through in order
                 partials = inbox.qsize() == 0
-                await send(await asyncio.to_thread(session.on_audio, payload, partials))
+                await route(await asyncio.to_thread(session.on_audio, payload, partials, True))
             elif kind == "start":
+                await finals.join()  # the previous dictation finishes typing first
                 try:
                     session.restart(**payload)
                 except ValueError as e:
                     await ws.send(json.dumps({"type": "error", "message": str(e)}))
             elif kind == "stop":
-                await send(await asyncio.to_thread(session.stop))
-                await ws.send(json.dumps({"type": "stopped"}))
+                await route(session.stop_audio())
+                await finals.put({"type": "_stopped"})
             elif kind == "reload":
-                await asyncio.to_thread(engine.reload)
-                session.update(engine.lexicon, engine.user_lexicon, engine.replacements, engine.snippets)
-                await ws.send(json.dumps({"type": "reloaded"}))
+                async def reload():
+                    await asyncio.to_thread(engine.reload)
+                    session.update(engine.lexicon, engine.user_lexicon, engine.replacements, engine.snippets)
+                    await ws.send(json.dumps({"type": "reloaded"}))
+                await finals.put({"type": "_call", "fn": reload})
 
+    finals_task = asyncio.create_task(finals_worker())
     task = asyncio.create_task(worker())
     await ws.send(json.dumps({"type": "ready", "version": version("tacira-engine")}))
     try:
@@ -120,6 +142,8 @@ async def handle(engine: Engine, ws):
     finally:
         await inbox.put(None)
         await task
+        await finals.put(None)
+        await finals_task
 
 
 async def serve(engine: Engine, host: str, port: int):

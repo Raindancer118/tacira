@@ -1,6 +1,7 @@
 """Recognizer back ends. Parakeet is fast enough for live previews on any CPU; Whisper takes a vocabulary prompt."""
 import logging
 import re
+import threading
 from difflib import SequenceMatcher
 
 import numpy as np
@@ -18,10 +19,13 @@ class ParakeetRecognizer:
         import onnx_asr
 
         self.model = onnx_asr.load_model(model, path, quantization="int8")
+        self.lock = threading.Lock()
         log.info("parakeet loaded")
 
     def transcribe(self, audio: np.ndarray, prompt: str = "", final: bool = True) -> Result:
-        return Result(drop_trailing_fragment(self.model.recognize(audio.astype(np.float32, copy=False)).strip()))
+        with self.lock:
+            text = self.model.recognize(audio.astype(np.float32, copy=False))
+        return Result(drop_trailing_fragment(text.strip()))
 
 
 SHORT_WORDS = {"ja", "zu", "um", "so", "da", "es", "er", "an", "am", "im", "in", "ob", "wo", "du", "ab", "eh", "ok",

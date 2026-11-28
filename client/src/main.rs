@@ -25,7 +25,7 @@ slint::include_modules!();
 const ENGINE_START_TIMEOUT: Duration = Duration::from_secs(240);
 const VOCABULARY: &str = "vocabulary.txt";
 const REPLACEMENTS: &str = "replacements.txt";
-const SNIPPETS: &str = "bausteine.txt";
+const SNIPPETS: &str = settings::SNIPPETS_FILE;
 
 struct Shared {
     engine: Option<UnboundedSender<Outgoing>>,
@@ -383,6 +383,10 @@ fn main() -> anyhow::Result<()> {
 
     let config_dir = settings::config_dir();
     let settings = Settings::load(&config_dir.join("client.toml"));
+    // before the engine starts, so it loads the same snippets the window shows
+    if let Err(e) = settings::ensure_default_snippets(&config_dir) {
+        log::warn!("snippets: {e}");
+    }
     let history = settings.keep_history.then(|| History::open(&settings::data_dir().join("diktate")).ok()).flatten();
     let mut workspace = Workspace::new(history);
     workspace.prune(settings.retention_days, now());
@@ -425,8 +429,7 @@ fn main() -> anyhow::Result<()> {
     };
     main_win.set_vocabulary(app.read_list(VOCABULARY).into());
     main_win.set_replacements(app.read_list(REPLACEMENTS).into());
-    let snippets = app.read_list(SNIPPETS);
-    main_win.set_snippets(if snippets.is_empty() { "# Gruß\nMit freundlichen Grüßen\n".into() } else { snippets.into() });
+    main_win.set_snippets(app.read_list(SNIPPETS).into());
 
     // main window callbacks
     let a = app.clone();

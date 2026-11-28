@@ -82,7 +82,7 @@ export component MainWindow inherits Window {
     in-out property <string> vocabulary;
     in-out property <string> replacements;
     in-out property <string> snippets;
-    in property <string> lists-status;
+    in-out property <string> lists-status;
 
     // settings
     in-out property <int> profile-index;
@@ -251,18 +251,22 @@ export component MainWindow inherits Window {
                     VerticalLayout {
                         spacing: 6px;
                         Text { text: "Fachbegriffe"; color: Theme.text; }
-                        TextEdit { text <=> root.vocabulary; vertical-stretch: 1; }
+                        TextEdit { text <=> root.vocabulary; vertical-stretch: 1; edited => { root.lists-status = "Nicht gespeichert"; } }
                     }
                     VerticalLayout {
                         spacing: 6px;
                         Text { text: "Ersetzungen"; color: Theme.text; }
-                        TextEdit { text <=> root.replacements; vertical-stretch: 1; }
+                        TextEdit { text <=> root.replacements; vertical-stretch: 1; edited => { root.lists-status = "Nicht gespeichert"; } }
                     }
                 }
                 HorizontalLayout {
                     spacing: 12px;
                     TButton { text: "Speichern"; clicked => { root.save-lists(); } }
-                    Label { text: root.lists-status; vertical-alignment: center; }
+                    Label {
+                        text: root.lists-status;
+                        color: root.lists-status == "Nicht gespeichert" ? Theme.rec : Theme.muted;
+                        vertical-alignment: center;
+                    }
                 }
             }
 
@@ -275,11 +279,15 @@ export component MainWindow inherits Window {
                     text: "Sag „Baustein“ und den Namen, z. B. „Baustein Knie MRT“, und der Text wird eingefügt. Jeder Baustein beginnt mit einer Zeile „# Name“, darunter steht der Text.";
                     wrap: word-wrap;
                 }
-                TextEdit { text <=> root.snippets; vertical-stretch: 1; font-size: 14px; }
+                TextEdit { text <=> root.snippets; vertical-stretch: 1; font-size: 14px; edited => { root.lists-status = "Nicht gespeichert"; } }
                 HorizontalLayout {
                     spacing: 12px;
                     TButton { text: "Speichern"; clicked => { root.save-lists(); } }
-                    Label { text: root.lists-status; vertical-alignment: center; }
+                    Label {
+                        text: root.lists-status;
+                        color: root.lists-status == "Nicht gespeichert" ? Theme.rec : Theme.muted;
+                        vertical-alignment: center;
+                    }
                 }
             }
 

@@ -17,7 +17,7 @@ class SegmenterConfig:
     end_silence_ms: int = 700
     pre_roll_ms: int = 300
     keep_tail_ms: int = 200
-    partial_interval_ms: int = 700
+    partial_interval_ms: int = 500
     max_utterance_s: float = 25.0
 
 

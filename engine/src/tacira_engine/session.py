@@ -76,14 +76,28 @@ class Session:
     def pcm_to_float(pcm: bytes) -> np.ndarray:
         return np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
 
-    def on_audio(self, audio: np.ndarray, partials: bool = True) -> list[dict]:
-        # 100 ms steps, so the silence timer counts only what came after the last utterance
+    def on_audio(self, audio: np.ndarray, partials: bool = True, defer: bool = False) -> list[dict]:
+        """defer: finished utterances come back as {"type": "_utterance", "audio": ...} and held
+        punctuation as {"type": "_flush"}, for finalize()/flush_pending() on another worker, so the
+        live preview does not wait behind the slow final recognition."""
         out = []
+        # 100 ms steps, so the silence timer counts only what came after the last utterance
         for i in range(0, len(audio), SAMPLE_RATE // 10):
-            out += self._step(audio[i:i + SAMPLE_RATE // 10], partials)
+            out += self._step(audio[i:i + SAMPLE_RATE // 10], partials, defer)
         return out
 
-    def _step(self, audio: np.ndarray, partials: bool) -> list[dict]:
+    def finalize(self, audio: np.ndarray) -> list[dict]:
+        return self._final(audio)
+
+    def flush_pending(self) -> list[dict]:
+        return self._flush()
+
+    def stop_audio(self) -> list[dict]:
+        """Deferred variant of stop(): the open utterance plus a final flush, for the finals worker."""
+        out = [{"type": "_utterance", "audio": ev.audio} for ev in self.segmenter.flush()]
+        return out + [{"type": "_flush"}]
+
+    def _step(self, audio: np.ndarray, partials: bool, defer: bool = False) -> list[dict]:
         out = []
         for ev in self.segmenter.feed(audio):
             if ev.kind == "start":
@@ -93,14 +107,22 @@ class Session:
                     r = self.transcriber.transcribe(ev.audio, self._prompt(), final=False)
                     if r.text and not is_hallucination(r.text):
                         out.append({"type": "partial", "text": r.text})
+            elif defer:
+                self._quiet_s = 0.0
+                self._awaiting_flush = True
+                out.append({"type": "_utterance", "audio": ev.audio})
             else:
                 out += self._final(ev.audio)
         if self.segmenter.in_speech:
             self._quiet_s = 0.0
         else:
             self._quiet_s += len(audio) / SAMPLE_RATE
-            if self.composer.has_pending and self._quiet_s >= FLUSH_AFTER_S:
-                out += self._flush()
+            if self._quiet_s >= FLUSH_AFTER_S:
+                if defer and getattr(self, "_awaiting_flush", False):
+                    self._awaiting_flush = False
+                    out.append({"type": "_flush"})
+                elif not defer and self.composer.has_pending:
+                    out += self._flush()
         return out
 
     def stop(self) -> list[dict]:

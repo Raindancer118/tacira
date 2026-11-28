@@ -92,6 +92,21 @@ pub fn data_dir() -> PathBuf {
         .unwrap_or_else(|| dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("tacira"))
 }
 
+pub const SNIPPETS_FILE: &str = "bausteine.txt";
+pub const DEFAULT_SNIPPETS: &str = "# Gruß\nMit freundlichen Grüßen\n";
+
+/// Creates the snippet file with an example on first start, so what the window shows is also what the
+/// engine knows. Returns true if it was created.
+pub fn ensure_default_snippets(config_dir: &Path) -> std::io::Result<bool> {
+    let path = config_dir.join(SNIPPETS_FILE);
+    if path.exists() {
+        return Ok(false);
+    }
+    std::fs::create_dir_all(config_dir)?;
+    write_atomic(&path, DEFAULT_SNIPPETS.as_bytes())?;
+    Ok(true)
+}
+
 /// Write to a temp file and rename, so a crash never leaves half a file behind.
 pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp");
@@ -102,6 +117,16 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_snippets_created_once_and_never_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(ensure_default_snippets(dir.path()).unwrap());
+        assert_eq!(std::fs::read_to_string(dir.path().join(SNIPPETS_FILE)).unwrap(), DEFAULT_SNIPPETS);
+        std::fs::write(dir.path().join(SNIPPETS_FILE), "# Eigener\nText").unwrap();
+        assert!(!ensure_default_snippets(dir.path()).unwrap());
+        assert_eq!(std::fs::read_to_string(dir.path().join(SNIPPETS_FILE)).unwrap(), "# Eigener\nText");
+    }
 
     #[test]
     fn missing_file_gives_defaults() {

@@ -4,6 +4,7 @@ import glob
 import logging
 import os
 import site
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -60,10 +61,15 @@ class Transcriber:
         if device == "cpu" and "float16" in compute_type:
             compute_type = "int8"
         self.model = WhisperModel(model, device=device, compute_type=compute_type)
+        self.lock = threading.Lock()  # one GPU job at a time, previews use the other model meanwhile
         self.language, self.beam_size = language, beam_size
         log.info("model %s loaded on %s (%s)", model, self.model.model.device, compute_type)
 
     def transcribe(self, audio: np.ndarray, prompt: str = "", final: bool = True) -> Result:
+        with self.lock:
+            return self._transcribe(audio, prompt, final)
+
+    def _transcribe(self, audio: np.ndarray, prompt: str, final: bool) -> Result:
         segments, _ = self.model.transcribe(
             audio,
             language=self.language,
