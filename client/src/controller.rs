@@ -38,13 +38,14 @@ fn status(state: State, message: impl Into<String>) -> Action {
 pub struct Controller {
     injector: Option<Box<dyn Injector>>,
     listening: bool,
+    engine_version: Option<String>,
     /// false: the text goes into Tacira's own editor, nothing is typed into other programs
     typing: bool,
 }
 
 impl Controller {
     pub fn new(injector: Option<Box<dyn Injector>>) -> Self {
-        Self { injector, listening: false, typing: true }
+        Self { injector, listening: false, typing: true, engine_version: None }
     }
 
     pub fn set_typing(&mut self, typing: bool) {
@@ -58,7 +59,10 @@ impl Controller {
 
     pub fn on_event(&mut self, ev: EngineEvent) -> Vec<Action> {
         match ev {
-            EngineEvent::Ready { version } => vec![status(State::Idle, format!("Bereit (Engine {version})"))],
+            EngineEvent::Ready { version } => {
+                self.engine_version = Some(version);
+                vec![status(State::Idle, self.idle_text())]
+            }
             EngineEvent::Speech => vec![status(State::Speaking, "Spricht …")],
             EngineEvent::Partial { text } => vec![Action::Ui(UiEvent::Partial { text })],
             EngineEvent::Final { text, .. } => self.type_text(text),
@@ -75,7 +79,7 @@ impl Controller {
             }
             EngineEvent::Stopped => {
                 self.listening = false;
-                vec![status(State::Idle, "Bereit")]
+                vec![status(State::Idle, self.idle_text())]
             }
             // e.g. an unknown snippet: report it, but a running dictation goes on
             EngineEvent::Error { message } if self.listening => vec![status(State::Listening, message)],
@@ -84,6 +88,13 @@ impl Controller {
                 self.listening = false;
                 vec![Action::StopMic, status(State::Offline, "Verbindung zur Engine verloren")]
             }
+        }
+    }
+
+    fn idle_text(&self) -> String {
+        match &self.engine_version {
+            Some(v) => format!("Bereit · Engine {v}"),
+            None => "Bereit".into(),
         }
     }
 
@@ -155,6 +166,15 @@ mod tests {
         c.on_event(fin("Übelkeit."));
         c.on_event(EngineEvent::Undo { chars: "Übelkeit.".chars().count() });
         assert_eq!(*rec.0.lock().unwrap(), "");
+    }
+
+    #[test]
+    fn idle_status_keeps_engine_version_after_dictation() {
+        let mut c = Controller::new(None);
+        c.on_event(EngineEvent::Ready { version: "0.1.0".into() });
+        c.set_listening(true);
+        let acts = c.on_event(EngineEvent::Stopped);
+        assert_eq!(acts, vec![status(State::Idle, "Bereit · Engine 0.1.0")]);
     }
 
     #[test]
