@@ -1,5 +1,5 @@
 import { TextEdit, ComboBox, Switch, SpinBox, ScrollView, AboutSlint } from "std-widgets.slint";
-import { Theme, Wordmark, TButton, Mode } from "theme.slint";
+import { Theme, Wordmark, TButton, RecordButton, Mode } from "theme.slint";
 
 export struct DictationRow {
     id: string,
@@ -149,9 +149,7 @@ export component MainWindow inherits Window {
                     overflow: elide;
                 }
                 Rectangle { height: 8px; }
-                TButton {
-                    width: parent.width - 32px;
-                    text: root.button-label;
+                RecordButton {
                     enabled: root.can-toggle;
                     active: root.listening;
                     clicked => { root.toggle(); }
@@ -168,7 +166,7 @@ export component MainWindow inherits Window {
             // 0: dictations
             if root.page == 0: HorizontalLayout {
                 Rectangle {
-                    width: 300px;
+                    width: root.selected >= 0 ? 300px : parent.width;
                     VerticalLayout {
                         padding: 16px;
                         spacing: 10px;
@@ -208,7 +206,7 @@ export component MainWindow inherits Window {
                                     row-area := TouchArea { mouse-cursor: pointer; clicked => { root.select(i); } }
                                 }
                                 if root.dictations.length == 0: Text {
-                                    text: "Noch keine Diktate. Starte eines mit dem Knopf links.";
+                                    text: "Noch keine Diktate. Starte eines mit dem roten Knopf links unten.";
                                     color: Theme.muted;
                                     wrap: word-wrap;
                                 }
@@ -216,31 +214,24 @@ export component MainWindow inherits Window {
                         }
                         if root.dictations.length > 0: TButton { text: "Alle löschen"; clicked => { root.delete-all(); } }
                     }
-                    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+                    if root.selected >= 0: Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
                 }
-                VerticalLayout {
+                if root.selected >= 0: VerticalLayout {
                     padding: 16px;
                     spacing: 10px;
-                    if root.selected >= 0: HorizontalLayout {
+                    HorizontalLayout {
                         spacing: 10px;
                         Label { text: root.selected-meta; vertical-alignment: center; }
                         Rectangle { horizontal-stretch: 1; }
                         TButton { text: "Kopieren"; clicked => { root.copy-selected(); } }
                         TButton { text: "Löschen"; enabled: !root.selected-live; clicked => { root.delete-selected(); } }
                     }
-                    if root.selected >= 0: TextEdit {
+                    TextEdit {
                         vertical-stretch: 1;
                         text <=> root.selected-text;
                         wrap: word-wrap;
                         font-size: 15px;
                         edited(t) => { root.text-edited(t); }
-                    }
-                    if root.selected < 0: Text {
-                        vertical-stretch: 1;
-                        text: "Wähle links ein Diktat aus.";
-                        color: Theme.muted;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
                     }
                 }
             }

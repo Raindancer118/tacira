@@ -1,4 +1,4 @@
-import { Theme, Wordmark, TButton, IconButton, Mode } from "theme.slint";
+import { Theme, Wordmark, TButton, RecordButton, IconButton, Mode } from "theme.slint";
 
 // Small always-on-top window while dictating into another program.
 export component OverlayWindow inherits Window {
@@ -107,8 +107,8 @@ export component OverlayWindow inherits Window {
                 spacing: 12px;
                 VerticalLayout {
                     alignment: center;
-                    TButton {
-                        text: root.button-label;
+                    RecordButton {
+                        height: 38px;
                         enabled: root.can-toggle;
                         active: root.listening;
                         clicked => { root.toggle(); }

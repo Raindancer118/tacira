@@ -97,3 +97,55 @@ export component IconButton inherits Rectangle {
     area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+
+// The one control that matters most: big, with a recording dot, red while the microphone is live.
+export component RecordButton inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <bool> active;
+    in property <string> text: active ? "Diktat beenden" : "Diktat starten";
+    in property <string> hint;
+    callback clicked();
+    height: 48px;
+    border-radius: 10px;
+    background: !enabled ? Theme.surface
+        : active ? (area.pressed ? #b8423e : area.has-hover ? #e0625e : Theme.rec)
+        : (area.pressed ? #20242a : area.has-hover ? #22262c : #1c1f24);
+    border-width: 1px;
+    border-color: !enabled ? Theme.line : active ? Theme.rec : area.has-hover ? Theme.muted : #3a3f46;
+    animate background { duration: 120ms; }
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { if (enabled) { clicked(); } }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            // idle: red dot; recording: white stop square
+            Rectangle {
+                width: 14px;
+                height: 14px;
+                border-radius: active ? 3px : 7px;
+                background: !enabled ? Theme.muted : active ? white : Theme.rec;
+                animate border-radius { duration: 150ms; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Text {
+                text: root.text;
+                color: !enabled ? Theme.muted : active ? white : Theme.text;
+                font-size: 15px;
+                font-weight: 600;
+            }
+        }
+    }
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
