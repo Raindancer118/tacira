@@ -1,6 +1,7 @@
 """Local WebSocket server. Binary frames are 16 kHz mono int16 PCM; text frames are JSON control messages.
 
-client -> engine: {"type": "start", "context": "...", "profile": "medizin|allgemein", "punctuation": "auto|spoken"}
+client -> engine: {"type": "start", "context": "...", "profile": "medizin|allgemein", "punctuation": "auto|spoken",
+                   "spelling": "neu|alt"}
                   | {"type": "reload"} (vocabulary, replacements and snippets from disk) | {"type": "stop"} | {"type": "ping"} | <pcm bytes>
 engine -> client: ready | speech | partial | final | undo | command | discard | stopped | reloaded | pong | error
 """
@@ -104,6 +105,7 @@ async def handle(engine: Engine, ws):
                     "context": str(msg.get("context", "")),
                     "profile": str(msg.get("profile", "medizin")),
                     "punctuation": str(msg.get("punctuation", "auto")),
+                    "spelling": str(msg.get("spelling", "neu")),
                 }))
             elif kind == "stop":
                 await inbox.put(("stop", None))

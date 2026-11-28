@@ -4,6 +4,7 @@ from typing import Callable
 
 import numpy as np
 
+from . import orthography
 from .lexicon import Lexicon
 from .postprocess import Composer, Replacements, is_hallucination
 from .segmenter import SAMPLE_RATE, Segmenter, SegmenterConfig
@@ -45,9 +46,13 @@ class Session:
         if hasattr(self, "profile"):
             self._apply_profile()
 
-    def restart(self, context: str = "", profile: str = "medizin", punctuation: str = "auto") -> None:
+    def restart(self, context: str = "", profile: str = "medizin", punctuation: str = "auto",
+                spelling: str = "neu") -> None:
         if profile not in PROFILES:
             raise ValueError(f"unknown profile {profile!r} ({', '.join(PROFILES)})")
+        if spelling not in orthography.SPELLINGS:
+            raise ValueError(f"unknown spelling {spelling!r} ({', '.join(orthography.SPELLINGS)})")
+        self.spelling = spelling
         self.composer = Composer(context, punctuation)  # validates punctuation
         self.segmenter = Segmenter(self.vad, self.segmenter_config)
         self.profile = profile
@@ -125,6 +130,8 @@ class Session:
             name = self.snippets.find(wanted)
             if name is None:
                 return [{"type": "error", "message": f"Textbaustein „{wanted}“ nicht gefunden"}]
-            return [{"type": "final", "text": self.composer.insert(self.snippets.get(name)), "raw": r.text}]
-        text = self.composer.compose(self.replacements.apply(self.lexicon.correct(r.text)))
+            snippet = orthography.apply(self.snippets.get(name), self.spelling)
+            return [{"type": "final", "text": self.composer.insert(snippet), "raw": r.text}]
+        corrected = self.replacements.apply(self.lexicon.correct(r.text))
+        text = self.composer.compose(orthography.apply(corrected, self.spelling))
         return [{"type": "final", "text": text, "raw": r.text}] if text else [{"type": "discard"}]

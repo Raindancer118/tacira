@@ -197,3 +197,21 @@ def test_update_resources_applies_to_running_session():
     s, _ = make(["Therapie mit Pantobrazol Punkt"])
     s.update(lexicon=Lexicon(["Pantoprazol"]), user_lexicon=Lexicon([]))
     assert typed(run(s, utterance())) == "Therapie mit Pantoprazol."
+
+
+def test_new_spelling_by_default():
+    s, _ = make(["Ich weiß, daß er kommt Punkt"])
+    assert typed(run(s, utterance())) == "Ich weiß, dass er kommt."
+
+
+def test_old_spelling_on_request():
+    s, _ = make(["Ich weiß, dass er kommt Punkt"])
+    s.restart(spelling="alt")
+    assert typed(run(s, utterance())) == "Ich weiß, daß er kommt."
+
+
+def test_unknown_spelling_rejected():
+    import pytest
+    s, _ = make([])
+    with pytest.raises(ValueError):
+        s.restart(spelling="mittel")
