@@ -10,7 +10,7 @@ DATA_DIR = Path(os.environ.get("TACIRA_DATA_DIR", Path.home() / ".local" / "shar
 
 @dataclass
 class Settings:
-    recognizer: str = "auto"  # auto | hybrid | whisper | parakeet
+    recognizer: str = "auto"  # auto | hybrid | whisper | parakeet | canary
     model: str = str(DATA_DIR / "models" / "large-v3-turbo")
     device: str = "auto"
     compute_type: str = "int8_float16"

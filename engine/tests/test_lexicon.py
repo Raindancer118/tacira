@@ -57,3 +57,16 @@ def test_bundled_lexicon_loads():
     lex = Lexicon.bundled()
     assert len(lex) > 200
     assert lex.correct("Verdacht auf Kolezystolitiasis") == "Verdacht auf Cholezystolithiasis"
+
+
+def test_multi_word_terms_terminate_and_stay_unchanged():
+    # regression: joining "Diabetes" + "mellitus" matched the term itself and looped forever
+    lex = Lexicon(["Diabetes mellitus", "Colitis ulcerosa", "Sinusrhythmus"])
+    assert lex.correct("Diabetes mellitus Typ 2 und Colitis ulcerosa") == "Diabetes mellitus Typ 2 und Colitis ulcerosa"
+    assert lex.correct("Sinus Rhythmus bei Diabetes mellitus") == "Sinusrhythmus bei Diabetes mellitus"
+
+
+def test_bundled_lexicon_handles_its_own_multi_word_terms():
+    lex = Lexicon.bundled()
+    for term in [t for t in lex.terms if " " in t]:
+        assert lex.correct(term) == term

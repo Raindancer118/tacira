@@ -28,6 +28,23 @@ class ParakeetRecognizer:
         return Result(drop_trailing_fragment(text.strip()))
 
 
+class CanaryRecognizer:
+    """NVIDIA Canary-1B-v2 (CC BY 4.0): in benchmarks more accurate on German than Whisper large-v3."""
+
+    def __init__(self, language: str = "de"):
+        import onnx_asr
+
+        self.model = onnx_asr.load_model("nemo-canary-1b-v2", quantization="int8")
+        self.language = language
+        self.lock = threading.Lock()
+        log.info("canary loaded")
+
+    def transcribe(self, audio: np.ndarray, prompt: str = "", final: bool = True) -> Result:
+        with self.lock:
+            text = self.model.recognize(audio.astype(np.float32, copy=False), language=self.language, pnc=True)
+        return Result(drop_trailing_fragment(text.strip()))
+
+
 SHORT_WORDS = {"ja", "zu", "um", "so", "da", "es", "er", "an", "am", "im", "in", "ob", "wo", "du", "ab", "eh", "ok",
                "li", "re", "mg", "ml", "kg", "cm", "mm", "nein", "i", "o"}
 
@@ -106,6 +123,8 @@ def build(settings):
     log.info("recognizer: %s", choice)
     if choice == "parakeet":
         return ParakeetRecognizer()
+    if choice == "canary":
+        return HybridRecognizer(ParakeetRecognizer(), CanaryRecognizer(settings.language))
     from .transcriber import Transcriber
 
     whisper = Transcriber(settings.model, settings.device, settings.compute_type, settings.language)
@@ -113,4 +132,4 @@ def build(settings):
         return whisper
     if choice == "hybrid":
         return HybridRecognizer(ParakeetRecognizer(), whisper)
-    raise ValueError(f"unknown recognizer {settings.recognizer!r} (auto, hybrid, whisper, parakeet)")
+    raise ValueError(f"unknown recognizer {settings.recognizer!r} (auto, hybrid, whisper, parakeet, canary)")

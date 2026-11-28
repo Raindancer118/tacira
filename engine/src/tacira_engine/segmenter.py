@@ -18,6 +18,10 @@ class SegmenterConfig:
     pre_roll_ms: int = 300
     keep_tail_ms: int = 200
     partial_interval_ms: int = 500
+    # long dictation without a real pause: from soft_max_s on, a breath is enough to close the utterance,
+    # so text arrives sooner and the live preview stays short
+    soft_max_s: float = 8.0
+    breath_ms: int = 250
     max_utterance_s: float = 25.0
 
 
@@ -35,6 +39,8 @@ class Segmenter:
         self._tail_frames = ms(self.cfg.keep_tail_ms)
         self._partial_frames = ms(self.cfg.partial_interval_ms)
         self._max_frames = int(self.cfg.max_utterance_s * SAMPLE_RATE / FRAME)
+        self._soft_frames = int(self.cfg.soft_max_s * SAMPLE_RATE / FRAME)
+        self._breath_frames = ms(self.cfg.breath_ms)
         self._pending = np.zeros(0, dtype=np.float32)
         self._pre = deque(maxlen=ms(self.cfg.pre_roll_ms) + self.cfg.start_frames)
         self._speech_run = 0
@@ -75,6 +81,8 @@ class Segmenter:
         self._utt.append(frame)
         self._silence = self._silence + 1 if p < self.cfg.end_threshold else 0
         if self._silence >= self._end_frames:
+            return [self._close(trim=True)]
+        if len(self._utt) >= self._soft_frames and self._silence >= self._breath_frames:
             return [self._close(trim=True)]
         if len(self._utt) >= self._max_frames:
             # forced cut mid-speech: start the next utterance right away so nothing is lost

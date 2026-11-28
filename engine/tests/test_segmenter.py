@@ -79,3 +79,27 @@ def test_two_utterances():
     s = make()
     audio = np.concatenate([frames(1, True), frames(1, False), frames(1, True), frames(1, False)])
     assert kinds(s.feed(audio)).count("final") == 2
+
+
+def test_long_speech_closes_at_a_breath():
+    # 10 s speech, a 300 ms breath, more speech: after soft_max a short breath is enough
+    s = make(soft_max_s=8.0, breath_ms=250)
+    audio = np.concatenate([frames(10, True), frames(0.3, False), frames(3, True)])
+    ev = s.feed(audio)
+    finals = [e for e in ev if e.kind == "final"]
+    assert len(finals) == 1
+    assert 10.0 <= len(finals[0].audio) / SAMPLE_RATE <= 10.4
+
+
+def test_short_speech_ignores_breaths():
+    s = make(soft_max_s=8.0, breath_ms=250)
+    audio = np.concatenate([frames(3, True), frames(0.3, False), frames(3, True)])
+    assert [e.kind for e in s.feed(audio)].count("final") == 0
+
+
+def test_after_breath_cut_speech_continues_as_new_utterance():
+    s = make(soft_max_s=8.0, breath_ms=250)
+    audio = np.concatenate([frames(9, True), frames(0.3, False), frames(2, True), frames(1, False)])
+    kinds = [e.kind for e in s.feed(audio)]
+    assert kinds.count("final") == 2
+    assert kinds.count("start") == 2

@@ -171,7 +171,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(prog="tacira-engine", description="Local speech recognition for live dictation.")
     ap.add_argument("--config", type=Path, help="config.toml (default ~/.config/tacira/config.toml)")
     ap.add_argument("--port", type=int)
-    ap.add_argument("--recognizer", choices=["auto", "hybrid", "whisper", "parakeet"])
+    ap.add_argument("--recognizer", choices=["auto", "hybrid", "whisper", "parakeet", "canary"])
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,

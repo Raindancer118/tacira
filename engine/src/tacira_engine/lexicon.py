@@ -59,6 +59,9 @@ class Lexicon:
     def __init__(self, terms):
         self.terms = list(dict.fromkeys(t.strip() for t in terms if t.strip()))
         self._lower = {t.lower(): t for t in self.terms}
+        # parts of multi-word terms ("Colitis" in "Colitis ulcerosa") are correct words, never corrected
+        self._parts = {w.lower() for t in self.terms if re.search(r"[\s-]", t) for w in re.split(r"[\s-]+", t)}
+        self._known = set(self._lower) | self._parts
         self._keys = list(self._lower)
         self._codes = {k: koelner_phonetik(k) for k in self._keys}
 
@@ -94,28 +97,32 @@ class Lexicon:
         return _WORD.sub(lambda m: self._fix(m.group(0)), self._join_split_terms(text))
 
     def _join_split_terms(self, text: str) -> str:
-        # recognizers split long terms: "Sinus Rhythmus", "Kulitzus Doliciasis" -> one lexicon term
-        restart = True
-        while restart:
-            restart = False
-            words = list(_PAIR_WORD.finditer(text))
-            for a, b in zip(words, words[1:]):
-                wa, wb = a.group(0).lower(), b.group(0).lower()
-                if (text[a.end():b.start()] not in (" ", "-") or min(len(wa), len(wb)) < 4
-                        or wa in self._lower or wb in self._lower):
-                    continue
+        """Recognizers split long terms: "Sinus Rhythmus", "Kulitzus Doliciasis" -> one lexicon term.
+        One pass from left to right, so it always ends; terms that are two words themselves
+        ("Diabetes mellitus") are never the target of a join."""
+        out, pos = [], 0
+        words = list(_PAIR_WORD.finditer(text))
+        i = 0
+        while i < len(words) - 1:
+            a, b = words[i], words[i + 1]
+            wa, wb = a.group(0).lower(), b.group(0).lower()
+            if (text[a.end():b.start()] in (" ", "-") and min(len(wa), len(wb)) >= 4
+                    and wa not in self._known and wb not in self._known):
                 joined = wa + wb
                 hit = (self._lower[joined], "") if joined in self._lower else self._match(joined)
-                if hit and not hit[1]:
-                    term = _case_like(hit[0], a.group(0))
-                    text = text[:a.start()] + term + text[b.end():]
-                    restart = True
-                    break
-        return text
+                if hit and not hit[1] and not re.search(r"[\s-]", hit[0]):
+                    out.append(text[pos:a.start()])
+                    out.append(_case_like(hit[0], a.group(0)))
+                    pos = b.end()
+                    i += 2
+                    continue
+            i += 1
+        out.append(text[pos:])
+        return "".join(out)
 
     def _fix(self, word: str) -> str:
         low = word.lower()
-        if len(low) < MIN_LEN or low in self._lower:
+        if len(low) < MIN_LEN or low in self._known:
             return word
         hit = self._match(low)
         if not hit:
