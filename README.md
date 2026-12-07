@@ -53,4 +53,8 @@ cd engine && uv run pytest              # mit echtem Modell, falls installiert
 TACIRA_SKIP_MODEL=1 uv run pytest       # nur schnelle Tests
 ```
 
+## Quellen
+
+Fachwortschatz zum Teil aus der ICD-10-GM, Alphabetisches Verzeichnis, herausgegeben vom Bundesinstitut für Arzneimittel und Medizinprodukte (BfArM) im Auftrag des Bundesministeriums für Gesundheit (BMG), unter Verwendung der maschinenlesbaren Fassung des BfArM. Das Alphabetische Verzeichnis entstand auf der Basis des Diagnosenthesaurus des Zentralinstituts für die kassenärztliche Versorgung in der Bundesrepublik Deutschland (Zi). Übernommen werden nur einzelne Wörter (`engine/tools/build_lexicon.py`), nicht die Klassifikation.
+
 © 2026 Tom Stieh. Alle Rechte vorbehalten.

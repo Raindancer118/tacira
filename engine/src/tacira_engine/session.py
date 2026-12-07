@@ -1,4 +1,5 @@
 """One dictation: audio in, typed-text events out. Synchronous; the server runs it on a worker thread."""
+import inspect
 import re
 from typing import Callable
 
@@ -30,6 +31,7 @@ class Session:
         """lexicon: everything for the medical profile (bundled + user); user_lexicon: the user's own terms,
         the only ones the general profile corrects towards."""
         self.transcriber, self.vad = transcriber, vad
+        self._two_phase = "on_backup" in inspect.signature(transcriber.transcribe).parameters
         self.replacements = replacements or Replacements()
         self.segmenter_config = segmenter_config
         self.update(lexicon, user_lexicon, replacements, snippets)
@@ -86,8 +88,10 @@ class Session:
             out += self._step(audio[i:i + SAMPLE_RATE // 10], partials, defer)
         return out
 
-    def finalize(self, audio: np.ndarray) -> list[dict]:
-        return self._final(audio)
+    def finalize(self, audio: np.ndarray, on_provisional=None) -> list[dict]:
+        """on_provisional(event) receives {"type": "provisional", "text": ...} from the quick model
+        before the accurate text is known (two-model recognizers only)."""
+        return self._final(audio, on_provisional)
 
     def flush_pending(self) -> list[dict]:
         return self._flush()
@@ -135,11 +139,34 @@ class Session:
         mark = self.composer.flush()
         return [{"type": "final", "text": mark, "raw": ""}] if mark else []
 
-    def _final(self, audio: np.ndarray) -> list[dict]:
+    def _final(self, audio: np.ndarray, on_provisional=None) -> list[dict]:
         if audio is None or len(audio) < 1600:  # under 0.1 s
             return [{"type": "discard"}]
         self._quiet_s = 0.0
-        r = self.transcriber.transcribe(audio, self._prompt(), final=True)
+        shown = []
+        kwargs = {}
+        if on_provisional and self._two_phase:
+            def backup(b):
+                text = self._provisional_text(b)
+                if text:
+                    shown.append(text)
+                    on_provisional({"type": "provisional", "text": text})
+            kwargs["on_backup"] = backup
+        out = self._typed_events(self.transcriber.transcribe(audio, self._prompt(), final=True, **kwargs))
+        if shown and out[0]["type"] != "final":
+            out.insert(0, {"type": "provisional", "text": ""})  # nothing replaces it: take it back
+        return out
+
+    def _provisional_text(self, b) -> str:
+        if not b.text or b.probably_noise or is_hallucination(b.text):
+            return ""
+        cmd = _as_command(b.text)
+        if cmd in UNDO or cmd in MIC_OFF or spoken_snippet(b.text) is not None:
+            return ""
+        corrected = self.replacements.apply(self.lexicon.correct(b.text))
+        return self.composer.preview(orthography.apply(corrected, self.spelling))
+
+    def _typed_events(self, r) -> list[dict]:
         if not r.text or r.probably_noise or is_hallucination(r.text):
             return [{"type": "discard"}]
         cmd = _as_command(r.text)
@@ -154,6 +181,6 @@ class Session:
                 return [{"type": "error", "message": f"Textbaustein „{wanted}“ nicht gefunden"}]
             snippet = orthography.apply(self.snippets.get(name), self.spelling)
             return [{"type": "final", "text": self.composer.insert(snippet), "raw": r.text}]
-        corrected = self.replacements.apply(self.lexicon.correct(r.text))
+        corrected = self.replacements.apply(self.lexicon.correct(r.text, uncertain=r.uncertain))
         text = self.composer.compose(orthography.apply(corrected, self.spelling))
         return [{"type": "final", "text": text, "raw": r.text}] if text else [{"type": "discard"}]

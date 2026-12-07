@@ -3,7 +3,9 @@
 client -> engine: {"type": "start", "context": "...", "profile": "medizin|allgemein", "punctuation": "auto|spoken",
                    "spelling": "neu|alt"}
                   | {"type": "reload"} (vocabulary, replacements and snippets from disk) | {"type": "stop"} | {"type": "ping"} | <pcm bytes>
-engine -> client: ready | speech | partial | final | undo | command | discard | stopped | reloaded | pong | error
+engine -> client: ready | speech | partial | provisional | final | undo | command | discard | stopped | reloaded
+                  | pong | error
+                  provisional: quick text for the utterance, replaced by the next final ("" = take it back)
 """
 import argparse
 import asyncio
@@ -72,7 +74,16 @@ async def handle(engine: Engine, ws):
                     return
                 kind = item["type"]
                 if kind == "_utterance":
-                    await send(await asyncio.to_thread(session.finalize, item["audio"]))
+                    loop = asyncio.get_running_loop()
+                    sent = []
+
+                    def provisional(ev):  # called from a worker thread while Whisper still runs
+                        sent.append(asyncio.run_coroutine_threadsafe(ws.send(json.dumps(ev, ensure_ascii=False)), loop))
+
+                    events = await asyncio.to_thread(session.finalize, item["audio"], provisional)
+                    for f in sent:
+                        await asyncio.wrap_future(f)  # provisional text strictly before the final one
+                    await send(events)
                 elif kind == "_flush":
                     await send(await asyncio.to_thread(session.flush_pending))
                 elif kind == "_stopped":

@@ -1,4 +1,5 @@
 """Turns raw recognizer text into what gets typed: spoken punctuation, replacements, spacing and casing."""
+import copy
 import re
 from dataclasses import dataclass, field
 
@@ -243,6 +244,10 @@ class Composer:
         self._history.append(len(piece))
         self._pending = hold
         return lead + piece
+
+    def preview(self, raw: str) -> str:
+        """What compose(raw) would type, without changing anything."""
+        return copy.deepcopy(self).compose(raw)
 
     def insert(self, text: str) -> str:
         """Inserts text verbatim (snippets): only spacing and the held period are handled."""

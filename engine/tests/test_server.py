@@ -151,3 +151,26 @@ def test_preview_keeps_flowing_while_a_final_is_computed():
             server.close()
             await server.wait_closed()
     asyncio.run(main())
+
+
+def test_provisional_text_reaches_client_before_final():
+    from tests.test_session import TwoPhase
+
+    async def main():
+        engine = Engine(TwoPhase(["Der Patient komt Punkt"], ["Der Patient kommt Punkt"]), lambda: fake_vad)
+        server = await serve(engine, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        try:
+            async with websockets.connect(f"ws://127.0.0.1:{port}") as ws:
+                await collect(ws, "ready")
+                await ws.send(json.dumps({"type": "start"}))
+                await ws.send(pcm(np.concatenate([frames(1.0, True), frames(1.0, False)])))
+                events = await collect(ws, "final")
+                kinds = [e["type"] for e in events]
+                assert kinds.index("provisional") < kinds.index("final")
+                assert events[kinds.index("provisional")]["text"] == "Der Patient komt."
+                assert events[-1]["text"] == "Der Patient kommt."
+        finally:
+            server.close()
+            await server.wait_closed()
+    asyncio.run(main())

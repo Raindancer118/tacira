@@ -1,5 +1,7 @@
 """Snaps misheard specialist terms to the lexicon by spelling and German phonetics (Kölner Phonetik)."""
+import os
 import re
+from functools import lru_cache
 from importlib import resources
 from pathlib import Path
 
@@ -56,17 +58,25 @@ def koelner_phonetik(word: str) -> str:
 
 
 class Lexicon:
-    def __init__(self, terms):
+    """Two tiers. `terms` (curated, a few hundred) are correction targets for any word. `secondary`
+    (large, e.g. ICD-10-GM words) protects known words and is a target only for words the recognizers
+    were unsure about: with 16,000 targets, ordinary German ("Rückmeldung") would otherwise drift to a
+    similar-sounding term ("Rückenbildung")."""
+
+    def __init__(self, terms, secondary=()):
         self.terms = list(dict.fromkeys(t.strip() for t in terms if t.strip()))
         self._lower = {t.lower(): t for t in self.terms}
         # parts of multi-word terms ("Colitis" in "Colitis ulcerosa") are correct words, never corrected
         self._parts = {w.lower() for t in self.terms if re.search(r"[\s-]", t) for w in re.split(r"[\s-]+", t)}
-        self._known = set(self._lower) | self._parts
         self._keys = list(self._lower)
         self._codes = {k: koelner_phonetik(k) for k in self._keys}
+        self.secondary = [t for t in dict.fromkeys(t.strip() for t in secondary if t.strip()) if t.lower() not in self._lower]
+        self._sec_lower = {t.lower(): t for t in self.secondary}
+        self._sec_keys = list(self._sec_lower)
+        self._known = set(self._lower) | self._parts | set(self._sec_lower)
 
     def __len__(self):
-        return len(self.terms)
+        return len(self.terms) + len(self.secondary)
 
     @classmethod
     def from_file(cls, path: Path) -> "Lexicon":
@@ -76,11 +86,11 @@ class Lexicon:
 
     @classmethod
     def bundled(cls) -> "Lexicon":
-        text = resources.files("tacira_engine.data").joinpath("medizin.txt").read_text(encoding="utf-8")
-        return cls(l for l in text.splitlines() if not l.startswith("#"))
+        """Curated list first (it feeds the Whisper prompt), then the ICD-10-GM words."""
+        return _bundled()
 
     def merged(self, other: "Lexicon") -> "Lexicon":
-        return Lexicon(self.terms + other.terms)
+        return Lexicon(self.terms + other.terms, self.secondary + other.secondary)
 
     def prompt_terms(self, max_chars: int) -> list[str]:
         out, size = [], 0
@@ -91,10 +101,13 @@ class Lexicon:
             size += len(t) + 2
         return out
 
-    def correct(self, text: str) -> str:
-        if not self._keys:
+    def correct(self, text: str, uncertain: set[str] | None = None) -> str:
+        """uncertain: lowercase words the recognizers disagreed on; only those may become secondary terms."""
+        if not self._keys and not self._sec_keys:
             return text
-        return _WORD.sub(lambda m: self._fix(m.group(0)), self._join_split_terms(text))
+        if self._keys:
+            text = self._join_split_terms(text)
+        return _WORD.sub(lambda m: self._fix(m.group(0), uncertain or set()), text)
 
     def _join_split_terms(self, text: str) -> str:
         """Recognizers split long terms: "Sinus Rhythmus", "Kulitzus Doliciasis" -> one lexicon term.
@@ -126,11 +139,13 @@ class Lexicon:
         out.append(text[pos:])
         return "".join(out)
 
-    def _fix(self, word: str) -> str:
+    def _fix(self, word: str, uncertain: set[str]) -> str:
         low = word.lower()
         if len(low) < MIN_LEN or low in self._known:
             return word
-        hit = self._match(low)
+        hit = self._match(low) if self._keys else None
+        if not hit and low in uncertain and self._sec_keys:
+            hit = self._match_secondary(low)
         if not hit:
             return word
         term, suffix = hit
@@ -155,6 +170,24 @@ class Lexicon:
                     if not best or rank > best[0]:
                         best = (rank, key, suffix)
         return (self._lower[best[1]], best[2]) if best else None
+
+    def _match_secondary(self, low: str):
+        """Strict: near-identical spelling only, and never for short words."""
+        if len(low) < 8:
+            return None
+        for key, _, _ in process.extract(low, self._sec_keys, scorer=fuzz.ratio, score_cutoff=90, limit=3):
+            # differing only in the ending is inflection (bestehen/bestehend), not a misheard word
+            prefix = len(os.path.commonprefix([low, key]))
+            if prefix < min(len(low), len(key)) - 2:
+                return self._sec_lower[key], ""
+        return None
+
+
+@lru_cache(maxsize=1)
+def _bundled() -> "Lexicon":
+    data = resources.files("tacira_engine.data")
+    read = lambda name: [l for l in data.joinpath(name).read_text(encoding="utf-8").splitlines() if not l.startswith("#")]
+    return Lexicon(read("medizin.txt"), secondary=read("icd10gm_woerter.txt"))
 
 
 def _case_like(term: str, word: str) -> str:

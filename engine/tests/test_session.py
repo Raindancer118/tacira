@@ -215,3 +215,48 @@ def test_unknown_spelling_rejected():
     s, _ = make([])
     with pytest.raises(ValueError):
         s.restart(spelling="mittel")
+
+
+class TwoPhase:
+    """Like the hybrid recognizer: a quick backup result first, the accurate one later."""
+
+    def __init__(self, quick, accurate):
+        self.quick, self.accurate = list(quick), list(accurate)
+
+    def transcribe(self, audio, prompt="", final=True, on_backup=None):
+        if not final:
+            return Result("Zwischenstand")
+        if on_backup:
+            on_backup(Result(self.quick.pop(0)))
+        return Result(self.accurate.pop(0))
+
+
+def test_provisional_text_comes_first_and_does_not_change_state():
+    s = Session(TwoPhase(["Der Patient komt Punkt", "er hat Fieber"], ["Der Patient kommt Punkt", "er hat Fieber"]),
+                fake_vad)
+    seen = []
+    first = s.finalize(utterance()[:16000], on_provisional=seen.append)
+    assert seen == [{"type": "provisional", "text": "Der Patient komt."}]
+    assert first[-1]["text"] == "Der Patient kommt."
+    seen.clear()
+    second = s.finalize(utterance()[:16000], on_provisional=seen.append)
+    assert seen == [{"type": "provisional", "text": " Er hat Fieber"}]
+    assert second[-1]["text"] == " Er hat Fieber"
+
+
+def test_provisional_is_cleared_when_final_types_nothing():
+    s = Session(TwoPhase(["Untertitel"], ["Untertitel im Auftrag des ZDF"]), fake_vad)
+    seen = []
+    out = s.finalize(utterance()[:16000], on_provisional=seen.append)
+    assert seen == []  # a hallucination is not even shown provisionally
+    s = Session(TwoPhase(["Hallo Welt"], ["Streich das"]), fake_vad)
+    out = s.finalize(utterance()[:16000], on_provisional=seen.append)
+    assert seen == [{"type": "provisional", "text": "Hallo Welt"}]
+    assert out[0] == {"type": "provisional", "text": ""}
+
+
+def test_no_provisional_for_commands():
+    s = Session(TwoPhase(["Mikrofon aus"], ["Mikrofon aus"]), fake_vad)
+    seen = []
+    s.finalize(utterance()[:16000], on_provisional=seen.append)
+    assert seen == []

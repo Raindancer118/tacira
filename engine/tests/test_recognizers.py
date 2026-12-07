@@ -76,3 +76,24 @@ def test_hybrid_runs_both_models_in_parallel():
     t0 = time.monotonic()
     assert h.transcribe(None, final=True).text == "Der Patient kommt"
     assert time.monotonic() - t0 < 0.8
+
+
+def test_disagreements_mark_only_words_the_models_heard_differently():
+    from tacira_engine.recognizers import disagreements
+    assert disagreements("Verdacht auf Schallleitungsstörrung.", "Verdacht auf Schall Leitungsstörung.") == \
+        {"schallleitungsstörrung", "schall", "leitungsstörung"}
+    assert disagreements("Der Patient kommt.", "Der Patient kommt.") == set()
+
+
+def test_hybrid_reports_uncertain_words():
+    h = HybridRecognizer(Fixed("Der Patient kommt heite"), Fixed("Der Patient kommt heute"))
+    assert h.transcribe(None, final=True).uncertain == {"heute", "heite"}
+
+
+def test_hybrid_hands_out_backup_before_the_accurate_result():
+    order = []
+    h = HybridRecognizer(Slow("schnell", 0.05), Slow("genau", 0.3))
+    r = h.transcribe(None, final=True, on_backup=lambda b: order.append(("backup", b.text)))
+    order.append(("final", r.text))
+    assert order[0] == ("backup", "schnell")
+    assert order[-1][0] == "final"

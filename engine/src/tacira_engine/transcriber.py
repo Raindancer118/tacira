@@ -22,6 +22,8 @@ class Result:
     text: str
     no_speech_prob: float = 0.0
     avg_logprob: float = 0.0
+    # lowercase words the recognizers did not agree on; None when there was nothing to compare
+    uncertain: set[str] | None = None
 
     @property
     def probably_noise(self) -> bool:

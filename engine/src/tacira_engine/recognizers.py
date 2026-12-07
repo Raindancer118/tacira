@@ -91,6 +91,18 @@ def fill_gaps(accurate: str, backup: str) -> str:
     return " ".join(out)
 
 
+def disagreements(accurate: str, backup: str) -> set[str]:
+    """Words only one of the two models heard. Words both agree on are almost surely right."""
+    a = [_norm(w) for w in accurate.split()]
+    b = [_norm(w) for w in backup.split()]
+    out = set()
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op != "equal":
+            out.update(a[i1:i2])
+            out.update(b[j1:j2])
+    return {w for w in out if w}
+
+
 class HybridRecognizer:
     """Cheap model for the running preview, accurate model for the text that gets typed,
     cross-checked against the cheap one so nothing spoken gets lost."""
@@ -100,15 +112,26 @@ class HybridRecognizer:
         # the cross-check on the CPU model runs while the GPU model works, not after it
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tacira-backup")
 
-    def transcribe(self, audio: np.ndarray, prompt: str = "", final: bool = True) -> Result:
+    def transcribe(self, audio: np.ndarray, prompt: str = "", final: bool = True, on_backup=None) -> Result:
+        """on_backup(result) gets the quick model's text while the accurate one still works, never after."""
         if not final:
             return self.preview.transcribe(audio, prompt, False)
         pending = self._pool.submit(self.preview.transcribe, audio, prompt, True)
+        gate, state = threading.Lock(), {"final": False}
+        if on_backup:
+            def handover(f):
+                with gate:
+                    if not state["final"] and f.exception() is None:
+                        on_backup(f.result())
+            pending.add_done_callback(handover)
         r = self.final.transcribe(audio, prompt, True)
+        with gate:
+            state["final"] = True
         backup = pending.result()
         if r.probably_noise and not backup.text:
             return r
-        return Result(fill_gaps(r.text, backup.text), r.no_speech_prob, r.avg_logprob)
+        return Result(fill_gaps(r.text, backup.text), r.no_speech_prob, r.avg_logprob,
+                      uncertain=disagreements(r.text, backup.text))
 
 
 def cuda_available() -> bool:
