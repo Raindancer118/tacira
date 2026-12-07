@@ -150,6 +150,29 @@ def is_hallucination(text: str) -> bool:
     return not re.search(r"\w", t) or bool(_HALLUCINATIONS.match(t))
 
 
+_FILLER = re.compile(r"(?<!\w)(?:ä+h+m*|ö+h+m*|u+h+m*|e+h+m+|h+m+|m+h+m+)(?!\w)", re.IGNORECASE)
+# a filler with the commas the recognizer put around it ("Ich, äh, wollte"): drop the marks with it
+_FILLER_WITH_MARKS = re.compile(rf",?\s*{_FILLER.pattern}\s*,?", re.IGNORECASE)
+# a "sentence" that is only a filler ("... gekommen. Uh."): its period goes too
+_FILLER_SENTENCE = re.compile(rf"(?<=[.?!])\s*{_FILLER.pattern}\s*[.?!]", re.IGNORECASE)
+# doubles that are real German: "die die Tür", "Sie sie", and digits ("eins eins zwei")
+_LEGIT_DOUBLES = {"der", "die", "das", "den", "dem", "des", "sie", "es", "er", "was", "wer", "wie", "ihr", "ihre",
+                  "null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn",
+                  "elf", "zwölf", "hundert", "tausend", "ha", "na", "so", "gut"}
+_DOUBLE = re.compile(r"(?<!\w)(\w+) \1(?!\w)", re.IGNORECASE)
+
+
+def remove_fillers(text: str) -> str:
+    """Drops hesitations (äh, ähm, hm) and stuttered repeats ("ich ich"). Deterministic: never changes a word."""
+    text = _FILLER_SENTENCE.sub("", text)
+    text = _FILLER_WITH_MARKS.sub(" ", text)
+    text = _DOUBLE.sub(lambda m: m.group(0) if m.group(1).lower() in _LEGIT_DOUBLES or m.group(1).isdigit()
+                       or m.group(1).lower().endswith(("zig", "ßig", "zehn")) else m.group(1), text)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r" +([.?!])", r"\1", text).strip(" ,")
+    return text if re.search(r"\w", text) else ""
+
+
 @dataclass
 class Replacements:
     rules: list[tuple[re.Pattern, str]] = field(default_factory=list)

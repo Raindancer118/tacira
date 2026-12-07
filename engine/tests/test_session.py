@@ -1,3 +1,4 @@
+import pytest
 import numpy as np
 
 from tacira_engine.postprocess import Replacements
@@ -260,3 +261,43 @@ def test_no_provisional_for_commands():
     seen = []
     s.finalize(utterance()[:16000], on_provisional=seen.append)
     assert seen == []
+
+
+class QuickAndAccurate:
+    """Hybrid stand-in: `preview` is the quick model, transcribe() the accurate path."""
+
+    def __init__(self):
+        self.preview = ScriptedTranscriber(["schnell erkannt"])
+        self.accurate_calls = 0
+
+    def transcribe(self, audio, prompt="", final=True, on_backup=None):
+        if final:
+            self.accurate_calls += 1
+        return Result("genau erkannt")
+
+
+def test_fast_speed_takes_finals_from_quick_model():
+    t = QuickAndAccurate()
+    s = Session(t, fake_vad)
+    s.restart(profile="allgemein", speed="schnell")
+    assert typed(s.finalize(utterance()[:16000])) == "Schnell erkannt"
+    assert t.accurate_calls == 0
+    s.restart(profile="allgemein", speed="genau")
+    assert typed(s.finalize(utterance()[:16000])) == "Genau erkannt"
+
+
+def test_fast_speed_with_single_model_just_uses_it():
+    s, _ = make(["nur ein Modell"])
+    s.restart(speed="schnell")
+    assert typed(s.finalize(utterance()[:16000])) == "Nur ein Modell"
+
+
+def test_unknown_speed_rejected():
+    s, _ = make([])
+    with pytest.raises(ValueError):
+        s.restart(speed="turbo")
+
+
+def test_fillers_never_typed():
+    s, _ = make(["Äh, ich wollte, ähm, fragen", "ähm"])
+    assert typed(run(s, utterance(), utterance())) == "Ich wollte fragen"

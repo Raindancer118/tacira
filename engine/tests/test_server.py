@@ -174,3 +174,11 @@ def test_provisional_text_reaches_client_before_final():
             server.close()
             await server.wait_closed()
     asyncio.run(main())
+
+
+def test_start_with_speed():
+    async def t(ws):
+        await collect(ws, "ready")
+        await ws.send(json.dumps({"type": "start", "speed": "turbo"}))
+        assert "turbo" in (await collect(ws, "error"))[-1]["message"]
+    run_server_test(t)

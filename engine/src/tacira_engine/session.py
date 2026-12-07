@@ -1,4 +1,5 @@
 """One dictation: audio in, typed-text events out. Synchronous; the server runs it on a worker thread."""
+import dataclasses
 import inspect
 import re
 from typing import Callable
@@ -7,12 +8,14 @@ import numpy as np
 
 from . import orthography
 from .lexicon import Lexicon
-from .postprocess import Composer, Replacements, is_hallucination
+from .postprocess import Composer, Replacements, is_hallucination, remove_fillers
 from .segmenter import SAMPLE_RATE, Segmenter, SegmenterConfig
 from .snippets import Snippets, spoken_snippet
 from .transcriber import COMMANDS_HINT, build_prompt
 
 PROFILES = ("medizin", "allgemein")
+# schnell: the quick model writes the final text too (~0.4 s instead of ~2 s, a few points less accurate)
+SPEEDS = ("genau", "schnell")
 # a held period is typed once the speaker has been quiet this long
 FLUSH_AFTER_S = 1.5
 
@@ -49,12 +52,14 @@ class Session:
             self._apply_profile()
 
     def restart(self, context: str = "", profile: str = "medizin", punctuation: str = "auto",
-                spelling: str = "neu") -> None:
+                spelling: str = "neu", speed: str = "genau") -> None:
         if profile not in PROFILES:
             raise ValueError(f"unknown profile {profile!r} ({', '.join(PROFILES)})")
         if spelling not in orthography.SPELLINGS:
             raise ValueError(f"unknown spelling {spelling!r} ({', '.join(orthography.SPELLINGS)})")
-        self.spelling = spelling
+        if speed not in SPEEDS:
+            raise ValueError(f"unknown speed {speed!r} ({', '.join(SPEEDS)})")
+        self.spelling, self.speed = spelling, speed
         self.composer = Composer(context, punctuation)  # validates punctuation
         self.segmenter = Segmenter(self.vad, self.segmenter_config)
         self.profile = profile
@@ -143,6 +148,9 @@ class Session:
         if audio is None or len(audio) < 1600:  # under 0.1 s
             return [{"type": "discard"}]
         self._quiet_s = 0.0
+        if self.speed == "schnell":
+            quick = getattr(self.transcriber, "preview", self.transcriber)
+            return self._typed_events(quick.transcribe(audio, self._prompt(), final=True))
         shown = []
         kwargs = {}
         if on_provisional and self._two_phase:
@@ -158,6 +166,7 @@ class Session:
         return out
 
     def _provisional_text(self, b) -> str:
+        b = dataclasses.replace(b, text=remove_fillers(b.text))
         if not b.text or b.probably_noise or is_hallucination(b.text):
             return ""
         cmd = _as_command(b.text)
@@ -167,6 +176,8 @@ class Session:
         return self.composer.preview(orthography.apply(corrected, self.spelling))
 
     def _typed_events(self, r) -> list[dict]:
+        raw = r.text
+        r = dataclasses.replace(r, text=remove_fillers(r.text))
         if not r.text or r.probably_noise or is_hallucination(r.text):
             return [{"type": "discard"}]
         cmd = _as_command(r.text)
@@ -180,7 +191,7 @@ class Session:
             if name is None:
                 return [{"type": "error", "message": f"Textbaustein „{wanted}“ nicht gefunden"}]
             snippet = orthography.apply(self.snippets.get(name), self.spelling)
-            return [{"type": "final", "text": self.composer.insert(snippet), "raw": r.text}]
+            return [{"type": "final", "text": self.composer.insert(snippet), "raw": raw}]
         corrected = self.replacements.apply(self.lexicon.correct(r.text, uncertain=r.uncertain))
         text = self.composer.compose(orthography.apply(corrected, self.spelling))
-        return [{"type": "final", "text": text, "raw": r.text}] if text else [{"type": "discard"}]
+        return [{"type": "final", "text": text, "raw": raw}] if text else [{"type": "discard"}]

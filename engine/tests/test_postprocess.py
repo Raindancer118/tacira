@@ -193,3 +193,30 @@ class TestSpokenPunctuation:
         c = Composer(punctuation="spoken")
         c.compose("Erster Satz.")
         assert not c.has_pending
+
+
+@pytest.mark.parametrize("raw, expected", [
+    ("Ich, äh, wollte fragen", "Ich wollte fragen"),
+    ("Ähm, der Termin passt", "der Termin passt"),
+    ("Das ist ähm gut. Öhm, danke.", "Das ist gut. danke."),
+    ("Wir hm brauchen mhm mehr Zeit", "Wir brauchen mehr Zeit"),
+    ("Ich ich habe das gelesen", "Ich habe das gelesen"),
+    ("Wir haben haben es", "Wir haben es"),
+    # legitimate doubles stay: relative pronoun after article, polite Sie plus sie, digits
+    ("Die Frau, die die Tür öffnet", "Die Frau, die die Tür öffnet"),
+    ("Haben Sie sie gesehen", "Haben Sie sie gesehen"),
+    ("Durchwahl eins eins zwei", "Durchwahl eins eins zwei"),
+    ("Zimmer 3 3", "Zimmer 3 3"),
+    ("Ähnlich wie Ähre", "Ähnlich wie Ähre"),
+    # Parakeet writes German hesitations the English way; "um" stays, it is a German word
+    ("Mir ist uh ein Termin dazwischengekommen. Uh.", "Mir ist ein Termin dazwischengekommen."),
+    ("Wir treffen uns um drei", "Wir treffen uns um drei"),
+])
+def test_remove_fillers(raw, expected):
+    from tacira_engine.postprocess import remove_fillers
+    assert remove_fillers(raw) == expected
+
+
+def test_only_fillers_leaves_nothing():
+    from tacira_engine.postprocess import remove_fillers
+    assert remove_fillers("Äh, ähm.") == ""
