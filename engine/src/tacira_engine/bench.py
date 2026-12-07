@@ -79,7 +79,9 @@ def load_dev(limit: int | None):
     for item in manifest[:limit]:
         with wave.open(str(DEV / item["file"])) as w:
             audio = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32) / 32768
-        yield item["file"], audio, item["ref"], item["terms"], item["profile"]
+        # natural-speech items are dictated without spoken punctuation
+        yield item["file"], audio, item["ref"], item["terms"], {"profile": item["profile"],
+                                                                "punctuation": item.get("punctuation", "spoken")}
 
 
 def load(dataset: str, limit: int | None):
@@ -87,7 +89,7 @@ def load(dataset: str, limit: int | None):
         yield from load_dev(limit)
     else:
         for sid, audio, ref, terms in load_corti(limit):
-            yield sid, audio, ref, terms, "medizin"
+            yield sid, audio, ref, terms, {"profile": "medizin", "punctuation": "spoken"}
 
 
 def run_dictation(engine, audio: np.ndarray, **start) -> tuple[str, float, list[float]]:
@@ -119,6 +121,8 @@ def main() -> None:
     ap.add_argument("--samples", type=int, default=None)
     ap.add_argument("--set", choices=["corti", "dev"], default="corti",
                     help="corti: evaluation only (licence); dev: own recordings, fine for tuning")
+    ap.add_argument("--speed", choices=["genau", "schnell"], default="genau")
+    ap.add_argument("--only", help="only dev items whose id starts with this (e.g. nat)")
     ap.add_argument("--beam", type=int, default=None, help="Whisper beam size for finals")
     ap.add_argument("--model", help="Whisper model directory (CTranslate2) instead of the configured one")
     ap.add_argument("--no-icd", action="store_true", help="without the ICD-10-GM words (for comparison)")
@@ -143,9 +147,11 @@ def main() -> None:
 
     results, total_audio, total_busy = [], 0.0, 0.0
     refs = []
-    for sid, audio, ref, terms, profile in load(a.set, a.samples):
+    for sid, audio, ref, terms, start in load(a.set, a.samples):
+        if a.only and not sid.startswith(a.only):
+            continue
         refs.append(ref)
-        text, busy, lat = run_dictation(engine, audio, punctuation="spoken", profile=profile)
+        text, busy, lat = run_dictation(engine, audio, speed=a.speed, **start)
         hit, n, missed = term_recall(terms, text)
         res = {"id": sid, "seconds": round(len(audio) / 16000, 1), "wer": round(wer(ref, text), 4),
                "terms": f"{hit}/{n}", "format": round(format_score(ref, text), 3),
@@ -167,7 +173,8 @@ def main() -> None:
         errors += r["wer"] * n
     hits = sum(int(r["terms"].split("/")[0]) for r in results)
     total = sum(int(r["terms"].split("/")[1]) for r in results)
-    print(f"\n== {a.set} {a.recognizer}{' beam ' + str(a.beam) if a.beam else ''}: "
+    fmt = sum(r["format"] for r in results) / len(results)
+    print(f"\n== {a.set} {a.recognizer} {a.speed}{' beam ' + str(a.beam) if a.beam else ''}: Format {fmt:.2f}  "
           f"WER {errors / ref_words:.1%}  Fachbegriffe {hits}/{total} ({hits / total:.1%})  "
           f"RTF {total_busy / total_audio:.2f}  ({total_audio / 60:.1f} min Audio, {words} Wörter)")
     if a.out:

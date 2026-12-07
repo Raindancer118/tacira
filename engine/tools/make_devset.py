@@ -39,10 +39,16 @@ def main():
     ap.add_argument("--piper", required=True)
     ap.add_argument("--voices", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--only", help="only texts whose id starts with this; other recordings in the manifest stay")
     a = ap.parse_args()
     texts = json.loads((Path(__file__).parent / "devset_texts.json").read_text(encoding="utf-8"))
     a.out.mkdir(parents=True, exist_ok=True)
     manifest = []
+    if a.only:
+        texts = [t for t in texts if t["id"].startswith(a.only)]
+        old = a.out / "manifest.json"
+        if old.exists():
+            manifest = [m for m in json.loads(old.read_text(encoding="utf-8")) if not m["id"].startswith(a.only)]
     with tempfile.TemporaryDirectory() as tmp:
         for t in texts:
             for voice, speaker in VOICES:
@@ -58,7 +64,7 @@ def main():
                     w.setsampwidth(2)
                     w.setframerate(16000)
                     w.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
-                manifest.append({"file": name, **{k: t[k] for k in ("id", "profile", "ref", "terms")}})
+                manifest.append({"file": name, **{k: t[k] for k in ("id", "profile", "ref", "terms", "punctuation") if k in t}})
     (a.out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{len(manifest)} recordings in {a.out}")
 
