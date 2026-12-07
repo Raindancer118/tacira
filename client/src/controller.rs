@@ -9,6 +9,8 @@ use crate::inject::Injector;
 pub enum UiEvent {
     Status { state: State, message: String },
     Partial { text: String },
+    /// quick text in Tacira's own editor, replaced by the next Typed ("" = take it back)
+    Provisional { text: String },
     Typed { text: String },
     Removed { chars: usize },
 }
@@ -65,6 +67,11 @@ impl Controller {
             }
             EngineEvent::Speech => vec![status(State::Speaking, "Spricht …")],
             EngineEvent::Partial { text } => vec![Action::Ui(UiEvent::Partial { text })],
+            // typing it into another program would need backspacing later: only Tacira's editor shows it
+            EngineEvent::Provisional { text } if self.typing => {
+                if text.is_empty() { vec![] } else { vec![Action::Ui(UiEvent::Partial { text })] }
+            }
+            EngineEvent::Provisional { text } => vec![Action::Ui(UiEvent::Provisional { text })],
             EngineEvent::Final { text, .. } => self.type_text(text),
             EngineEvent::Undo { chars } if !self.typing => {
                 vec![Action::Ui(UiEvent::Removed { chars }), self.back_to_listening()]
@@ -175,6 +182,21 @@ mod tests {
         c.set_listening(true);
         let acts = c.on_event(EngineEvent::Stopped);
         assert_eq!(acts, vec![status(State::Idle, "Bereit · Engine 0.1.0")]);
+    }
+
+    #[test]
+    fn provisional_goes_into_tacira_editor_or_only_into_preview() {
+        let rec = Recorder::default();
+        let mut c = Controller::new(Some(Box::new(rec.clone())));
+        c.set_listening(true);
+        let prov = || EngineEvent::Provisional { text: " Vorläufig".into() };
+        // typing into another program: never typed, only previewed
+        assert_eq!(c.on_event(prov())[0], Action::Ui(UiEvent::Partial { text: " Vorläufig".into() }));
+        assert_eq!(*rec.0.lock().unwrap(), "");
+        c.set_typing(false);
+        assert_eq!(c.on_event(prov())[0], Action::Ui(UiEvent::Provisional { text: " Vorläufig".into() }));
+        assert_eq!(c.on_event(EngineEvent::Provisional { text: String::new() })[0],
+                   Action::Ui(UiEvent::Provisional { text: String::new() }));
     }
 
     #[test]

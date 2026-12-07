@@ -15,6 +15,7 @@ pub enum EngineEvent {
     Ready { version: String },
     Speech,
     Partial { text: String },
+    Provisional { text: String },
     Final { text: String, #[serde(default)] raw: String },
     Undo { chars: usize },
     Command { name: String },
@@ -146,6 +147,7 @@ mod tests {
                    EngineEvent::Final { text: " Hallo.".into(), raw: "Hallo Punkt".into() });
         assert_eq!(parse(r#"{"type":"undo","chars":7}"#), EngineEvent::Undo { chars: 7 });
         assert_eq!(parse(r#"{"type":"reloaded"}"#), EngineEvent::Reloaded);
+        assert_eq!(parse(r#"{"type":"provisional","text":" Hallo"}"#), EngineEvent::Provisional { text: " Hallo".into() });
         assert_eq!(parse(r#"{"type":"command","name":"mic_off"}"#), EngineEvent::Command { name: "mic_off".into() });
         assert!(matches!(parse("kaputt"), EngineEvent::Error { .. }));
         assert!(matches!(parse(r#"{"type":"neu"}"#), EngineEvent::Error { .. }));

@@ -47,9 +47,11 @@ impl View {
                     self.preview_partial = false;
                 }
             }
-            UiEvent::Partial { text } => {
-                self.preview = text.clone();
-                self.preview_partial = true;
+            UiEvent::Partial { text } | UiEvent::Provisional { text } => {
+                if !text.is_empty() {
+                    self.preview = text.trim().to_string();
+                    self.preview_partial = true;
+                }
             }
             UiEvent::Typed { text } => {
                 self.words += count_words(text);

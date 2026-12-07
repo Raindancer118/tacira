@@ -7,13 +7,15 @@ pub struct Workspace {
     history: Option<History>,
     pub items: Vec<Dictation>,
     live: Option<String>,
+    /// characters at the end of the live dictation that are only provisional
+    provisional: usize,
 }
 
 impl Workspace {
     /// history None: nothing is written to disk, dictations live only until the app closes.
     pub fn new(history: Option<History>) -> Self {
         let items = history.as_ref().map(History::list).unwrap_or_default();
-        Self { history, items, live: None }
+        Self { history, items, live: None, provisional: 0 }
     }
 
     pub fn set_history(&mut self, history: Option<History>) {
@@ -47,15 +49,32 @@ impl Workspace {
     }
 
     pub fn typed(&mut self, piece: &str) {
-        self.with_live(|d| d.push(piece));
+        let pending = std::mem::take(&mut self.provisional);
+        self.with_live(|d| {
+            d.backspace(pending);
+            d.push(piece);
+        });
+    }
+
+    /// Quick text shown until the accurate one arrives; "" takes it back.
+    pub fn provisional(&mut self, text: &str) {
+        let pending = std::mem::take(&mut self.provisional);
+        self.provisional = text.chars().count();
+        self.with_live(|d| {
+            d.backspace(pending);
+            d.push(text);
+        });
     }
 
     pub fn removed(&mut self, chars: usize) {
-        self.with_live(|d| d.backspace(chars));
+        let pending = std::mem::take(&mut self.provisional);
+        self.with_live(|d| d.backspace(pending + chars));
     }
 
     /// Ends the running dictation; an empty one disappears.
     pub fn finish(&mut self) {
+        let pending = std::mem::take(&mut self.provisional);
+        self.with_live(|d| d.backspace(pending));
         if let Some(id) = self.live.take() {
             if let Some(i) = self.index_of(&id) {
                 if self.items[i].text.trim().is_empty() {
@@ -160,6 +179,32 @@ mod tests {
         assert_eq!(reopened.items.len(), 1);
         assert_eq!(reopened.items[0].id, id);
         assert_eq!(reopened.items[0].text, "Der Patient kommt.");
+    }
+
+    #[test]
+    fn provisional_text_is_replaced_by_the_final_one() {
+        let (_d, mut w) = ws();
+        w.start(NOW, "allgemein", None);
+        w.typed("Erster Satz.");
+        w.provisional(" Zweiter Sats");
+        assert_eq!(w.items[0].text, "Erster Satz. Zweiter Sats");
+        w.provisional(" Zweiter Satz vorläufig");
+        assert_eq!(w.items[0].text, "Erster Satz. Zweiter Satz vorläufig");
+        w.typed(" Zweiter Satz.");
+        assert_eq!(w.items[0].text, "Erster Satz. Zweiter Satz.");
+    }
+
+    #[test]
+    fn empty_provisional_takes_it_back_and_finish_drops_leftovers() {
+        let (dir, mut w) = ws();
+        w.start(NOW, "allgemein", None);
+        w.typed("Bleibt.");
+        w.provisional(" Weg");
+        w.provisional("");
+        assert_eq!(w.items[0].text, "Bleibt.");
+        w.provisional(" Auch weg");
+        w.finish();
+        assert_eq!(History::open(dir.path()).unwrap().list()[0].text, "Bleibt.");
     }
 
     #[test]

@@ -172,6 +172,7 @@ impl App {
                         let mut s = self.shared.lock().unwrap();
                         match &ev {
                             UiEvent::Typed { text } => s.workspace.typed(text),
+                            UiEvent::Provisional { text } => s.workspace.provisional(text),
                             UiEvent::Removed { chars } => s.workspace.removed(*chars),
                             _ => {}
                         }
