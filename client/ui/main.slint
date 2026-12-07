@@ -88,6 +88,7 @@ export component MainWindow inherits Window {
     in-out property <int> profile-index;
     in-out property <int> punctuation-index;
     in-out property <int> spelling-index;
+    in-out property <int> speed-index;
     in-out property <int> target-index;
     in-out property <bool> keep-history;
     in-out property <int> retention-days;
@@ -315,6 +316,16 @@ export component MainWindow inherits Window {
                             width: 200px;
                             model: ["Automatisch", "Gesprochen"];
                             current-index <=> root.punctuation-index;
+                            selected => { root.settings-changed(); }
+                        }
+                    }
+                    SettingRow {
+                        title: "Tempo";
+                        hint: "Schnell: Text steht nach rund einer halben Sekunde, etwas weniger genau. Genau: rund zwei Sekunden, mit Abgleich zweier Modelle. Automatisch: schnell für Allgemein, genau für Medizin.";
+                        ComboBox {
+                            width: 200px;
+                            model: ["Automatisch", "Genau", "Schnell"];
+                            current-index <=> root.speed-index;
                             selected => { root.settings-changed(); }
                         }
                     }

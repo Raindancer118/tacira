@@ -19,6 +19,7 @@ pub struct Settings {
     pub profile: String,
     pub punctuation: String,
     pub spelling: String,
+    pub speed: String,
     pub target: Target,
     pub keep_history: bool,
     pub retention_days: u32,
@@ -31,6 +32,7 @@ impl Default for Settings {
             profile: "medizin".into(),
             punctuation: "auto".into(),
             spelling: "neu".into(),
+            speed: "auto".into(),
             target: Target::Extern,
             keep_history: true,
             // dictations can hold patient data; keep them only briefly unless the user decides otherwise
@@ -43,6 +45,7 @@ impl Default for Settings {
 pub const PROFILES: [&str; 2] = ["medizin", "allgemein"];
 pub const PUNCTUATION: [&str; 2] = ["auto", "spoken"];
 pub const SPELLING: [&str; 2] = ["neu", "alt"];
+pub const SPEED: [&str; 3] = ["auto", "genau", "schnell"];
 
 impl Settings {
     pub fn load(path: &Path) -> Self {
@@ -64,6 +67,16 @@ impl Settings {
         write_atomic(path, text.as_bytes())
     }
 
+    /// What the engine gets: auto writes general text with the quick model (~0.4 s), medical text with
+    /// the accurate one, where a misheard dose matters more than speed.
+    pub fn engine_speed(&self) -> &str {
+        match self.speed.as_str() {
+            "auto" if self.profile == "allgemein" => "schnell",
+            "auto" => "genau",
+            s => s,
+        }
+    }
+
     fn sanitized(mut self) -> Self {
         let d = Self::default();
         if !PROFILES.contains(&self.profile.as_str()) {
@@ -74,6 +87,9 @@ impl Settings {
         }
         if !SPELLING.contains(&self.spelling.as_str()) {
             self.spelling = d.spelling;
+        }
+        if !SPEED.contains(&self.speed.as_str()) {
+            self.speed = d.speed;
         }
         self.retention_days = self.retention_days.clamp(1, 3650);
         self
@@ -150,6 +166,20 @@ mod tests {
     }
 
     #[test]
+    fn speed_auto_is_fast_for_general_and_accurate_for_medical() {
+        let mut s = Settings::default();
+        assert_eq!(s.speed, "auto");
+        assert_eq!(s.engine_speed(), "genau");
+        s.profile = "allgemein".into();
+        assert_eq!(s.engine_speed(), "schnell");
+        s.speed = "genau".into();
+        assert_eq!(s.engine_speed(), "genau");
+        s.profile = "medizin".into();
+        s.speed = "schnell".into();
+        assert_eq!(s.engine_speed(), "schnell");
+    }
+
+    #[test]
     fn broken_file_gives_defaults() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("client.toml");
@@ -161,10 +191,11 @@ mod tests {
     fn invalid_values_are_corrected_and_missing_keys_defaulted() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("client.toml");
-        std::fs::write(&p, "profile = \"kochen\"\nspelling = \"mittel\"\nretention_days = 0\n").unwrap();
+        std::fs::write(&p, "profile = \"kochen\"\nspelling = \"mittel\"\nspeed = \"turbo\"\nretention_days = 0\n").unwrap();
         let s = Settings::load(&p);
         assert_eq!(s.profile, "medizin");
         assert_eq!(s.spelling, "neu");
+        assert_eq!(s.speed, "auto");
         assert_eq!(s.retention_days, 1);
         assert!(s.keep_history);
     }

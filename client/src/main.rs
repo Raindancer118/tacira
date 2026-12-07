@@ -15,7 +15,7 @@ use tacira_lib::engine::{self, EngineEvent, Outgoing};
 use tacira_lib::history::History;
 use tacira_lib::inject;
 use tacira_lib::ipc::{self, Command};
-use tacira_lib::settings::{self, Settings, Target, PROFILES, PUNCTUATION, SPELLING};
+use tacira_lib::settings::{self, Settings, Target, PROFILES, PUNCTUATION, SPEED, SPELLING};
 use tacira_lib::view::View;
 use tacira_lib::workspace::Workspace;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
@@ -217,6 +217,7 @@ impl App {
                         profile: s.settings.profile.clone(),
                         punctuation: s.settings.punctuation.clone(),
                         spelling: s.settings.spelling.clone(),
+                        speed: s.settings.engine_speed().to_string(),
                     })
                     .map_err(|e| e.to_string())?;
                 s.capture = Some(audio::Capture::start(audio).map_err(|e| format!("Mikrofon: {e}"))?);
@@ -262,6 +263,7 @@ impl App {
         s.settings.profile = pick(&PROFILES, m.get_profile_index());
         s.settings.punctuation = pick(&PUNCTUATION, m.get_punctuation_index());
         s.settings.spelling = pick(&SPELLING, m.get_spelling_index());
+        s.settings.speed = pick(&SPEED, m.get_speed_index());
         s.settings.target = if m.get_target_index() == 1 { Target::Tacira } else { Target::Extern };
         s.settings.overlay = m.get_overlay();
         s.settings.retention_days = m.get_retention_days().clamp(1, 3650) as u32;
@@ -407,6 +409,7 @@ fn main() -> anyhow::Result<()> {
     main_win.set_profile_index(index_of(&PROFILES, &settings.profile));
     main_win.set_punctuation_index(index_of(&PUNCTUATION, &settings.punctuation));
     main_win.set_spelling_index(index_of(&SPELLING, &settings.spelling));
+    main_win.set_speed_index(index_of(&SPEED, &settings.speed));
     main_win.set_target_index(if settings.target == Target::Tacira { 1 } else { 0 });
     main_win.set_keep_history(settings.keep_history);
     main_win.set_retention_days(settings.retention_days as i32);

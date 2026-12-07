@@ -61,6 +61,7 @@ async fn dictation_through_real_engine() -> Result<()> {
         profile: "medizin".into(),
         punctuation: "auto".into(),
         spelling: "neu".into(),
+        speed: "genau".into(),
     })?;
 
     let mut wav = hound::WavReader::open(root.join("tests/fixtures/diktat.wav"))?;

@@ -31,7 +31,7 @@ pub enum EngineEvent {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outgoing {
-    Start { context: String, profile: String, punctuation: String, spelling: String },
+    Start { context: String, profile: String, punctuation: String, spelling: String, speed: String },
     Stop,
     Reload,
     Audio(Vec<i16>),
@@ -40,10 +40,10 @@ pub enum Outgoing {
 impl Outgoing {
     pub fn to_message(&self) -> Message {
         match self {
-            Outgoing::Start { context, profile, punctuation, spelling } => Message::text(
+            Outgoing::Start { context, profile, punctuation, spelling, speed } => Message::text(
                 serde_json::json!({
                     "type": "start", "context": context, "profile": profile,
-                    "punctuation": punctuation, "spelling": spelling,
+                    "punctuation": punctuation, "spelling": spelling, "speed": speed,
                 })
                 .to_string(),
             ),
@@ -168,6 +168,7 @@ mod tests {
             profile: "allgemein".into(),
             punctuation: "spoken".into(),
             spelling: "alt".into(),
+            speed: "schnell".into(),
         }
         .to_message();
         let v: serde_json::Value = serde_json::from_str(m.to_text().unwrap()).unwrap();
@@ -176,5 +177,6 @@ mod tests {
         assert_eq!(v["profile"], "allgemein");
         assert_eq!(v["punctuation"], "spoken");
         assert_eq!(v["spelling"], "alt");
+        assert_eq!(v["speed"], "schnell");
     }
 }
