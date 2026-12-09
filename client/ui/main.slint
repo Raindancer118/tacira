@@ -1,81 +1,200 @@
-import { TextEdit, ComboBox, Switch, SpinBox, ScrollView, AboutSlint } from "std-widgets.slint";
-import { Theme, Wordmark, TButton, RecordButton, Mode } from "theme.slint";
+import { ScrollView, AboutSlint, Palette } from "std-widgets.slint";
+import { Theme, Tip, TipLayer, Wordmark, Mode, Icon, Kbd, RecDot, Btn, Segmented, Toggle, Wave, PickCard } from "theme.slint";
 
-export struct DictationRow {
+export struct ListRow {
     id: string,
-    title: string,
-    meta: string,
+    time: string,
+    text: string,
+    tag: string,
     live: bool,
+    header: string,
+    note: string,
 }
 
 component NavItem inherits Rectangle {
     in property <string> text;
+    in property <image> icon;
     in property <bool> selected;
     callback clicked();
     height: 34px;
-    border-radius: 6px;
-    background: selected ? Theme.surface : area.has-hover ? #16191d : transparent;
+    border-radius: 8px;
+    background: selected ? Theme.bg1 : area.has-hover ? Theme.hover : transparent;
     accessible-role: tab;
     accessible-label: text;
-    Rectangle {
-        x: 0;
-        width: 2px;
-        height: 16px;
-        background: selected ? Theme.accent : transparent;
-    }
-    Text {
-        x: 14px;
-        text: root.text;
-        color: selected ? Theme.text : Theme.muted;
-        vertical-alignment: center;
+    accessible-item-selected: selected;
+    accessible-action-default => { clicked(); }
+    HorizontalLayout {
+        padding-left: 10px;
+        spacing: 10px;
+        VerticalLayout { alignment: center; Icon { source: root.icon; tint: root.selected ? Theme.accent : Theme.t2; } }
+        Text { text: root.text; color: root.selected ? Theme.t1 : Theme.t2; vertical-alignment: center; }
     }
     area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-component Label inherits Text {
-    color: Theme.muted;
-    font-size: 12px;
+component H1 inherits Text {
+    color: Theme.t1;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.3px;
 }
 
-component Heading inherits Text {
-    color: Theme.text;
-    font-size: 20px;
+component GroupTitle inherits Text {
+    color: Theme.t3;
+    font-size: 13px;
     font-weight: 600;
 }
 
-component SettingRow inherits HorizontalLayout {
+// one line of a settings group; the first line of a group sets first: true
+component SetRow inherits Rectangle {
     in property <string> title;
-    in property <string> hint;
-    spacing: 16px;
-    VerticalLayout {
-        horizontal-stretch: 1;
-        alignment: center;
-        Text { text: root.title; color: Theme.text; }
-        if root.hint != "": Text { text: root.hint; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+    in property <bool> first;
+    height: 52px;
+    if !root.first: Rectangle { y: 0; height: 1px; background: Theme.line; }
+    HorizontalLayout {
+        Text { text: root.title; color: Theme.t1; vertical-alignment: center; horizontal-stretch: 1; }
+        VerticalLayout { alignment: center; @children }
     }
-    @children
+}
+
+component Group inherits Rectangle {
+    border-radius: 10px;
+    background: Theme.bg2;
+    VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        @children
+    }
+}
+
+// multi-line text field that looks like part of the page, with the format hint as placeholder
+component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <length> font-size: 14px;
+    callback edited(string);
+    border-radius: 10px;
+    background: Theme.bg2;
+    Flickable {
+        x: 14px;
+        y: 12px;
+        width: parent.width - 28px;
+        height: parent.height - 24px;
+        content-height: max(self.height, input.preferred-height + 8px);
+        if root.text == "": Text {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: self.preferred-height;
+            text: root.placeholder;
+            color: Theme.t3;
+            font-size: root.font-size;
+            wrap: word-wrap;
+        }
+        input := TextInput {
+            width: parent.width;
+            height: max(parent.height, self.preferred-height);
+            single-line: false;
+            wrap: word-wrap;
+            text <=> root.text;
+            color: Theme.t1;
+            font-size: root.font-size;
+            selection-background-color: Theme.accent.transparentize(60%);
+            selection-foreground-color: Theme.t1;
+            edited => { root.edited(self.text); }
+        }
+    }
+}
+
+// preview of the compact pill, for the settings card
+component MiniCompact inherits Rectangle {
+    width: 140px;
+    height: 36px;
+    border-radius: 18px;
+    background: Theme.pill;
+    border-width: 1px;
+    border-color: Theme.pill-line;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 10px;
+        VerticalLayout { alignment: center; RecDot { } }
+        Wave { y: 8px; height: 20px; bar: 2px; levels: [0.3, 0.5, 0.4, 0.8, 0.6, 1, 0.7, 0.5, 0.9, 0.4, 0.6, 0.3, 0.2, 0.1, 0.1, 0.1, 0.1, 0.1, 0.4, 0.7, 0.5]; }
+    }
+}
+
+component MiniText inherits Rectangle {
+    width: 300px;
+    height: 78px;
+    border-radius: 11px;
+    background: Theme.pill;
+    border-width: 1px;
+    border-color: Theme.pill-line;
+    Text {
+        x: 14px;
+        y: 10px;
+        width: parent.width - 28px;
+        text: "Befund: Im EKG Sinusrhythmus, keine ST-Hebungen.";
+        color: Theme.t1;
+        font-size: 10px;
+        wrap: word-wrap;
+    }
+    Rectangle {
+        x: 4px;
+        y: parent.height - 24px;
+        width: parent.width - 8px;
+        height: 20px;
+        border-radius: 7px;
+        background: Theme.pill-foot;
+        HorizontalLayout {
+            padding-left: 8px;
+            spacing: 5px;
+            VerticalLayout { alignment: center; Rectangle { width: 5px; height: 5px; border-radius: 2.5px; background: Theme.rec; } }
+            Text { text: "Medizin · Genau"; color: Theme.t3; font-size: 8px; vertical-alignment: center; }
+            Rectangle { }
+            Text { text: "Stopp   Abbrechen"; color: Theme.t3; font-size: 8px; vertical-alignment: center; }
+            Rectangle { width: 8px; }
+        }
+    }
+}
+
+component Bars inherits VerticalLayout {
+    in property <[length]> widths;
+    in property <int> accent: -1;
+    spacing: 7px;
+    for w[i] in root.widths: Rectangle {
+        height: 5px;
+        Rectangle {
+            x: 0;
+            width: w;
+            border-radius: 2.5px;
+            background: i == root.accent ? Theme.accent : Theme.line-strong;
+        }
+    }
 }
 
 export component MainWindow inherits Window {
     // dictation state, shared with the overlay
     in property <Mode> mode: Mode.connecting;
     in property <string> status: "Starte Spracherkennung …";
-    in property <string> preview;
-    in property <bool> preview-partial;
+    in property <bool> problem;
+    in property <string> mode-label;
     in property <bool> can-toggle;
     in property <bool> listening;
-    in property <string> button-label: "Diktat starten";
-    in property <string> shortcut;
+    in property <bool> trial;
+    in property <[string]> shortcut-keys;
     in property <string> version;
-    in property <string> today;
 
     in-out property <int> page: 0;
 
     // dictations
-    in property <[DictationRow]> dictations;
-    in-out property <int> selected: -1;
+    in property <[ListRow]> rows;
+    in property <bool> has-dictations;
+    in-out property <string> query;
+    in property <string> selected-id;
     in-out property <string> selected-text;
-    in property <string> selected-meta;
+    in property <string> selected-heading;
+    in property <string> selected-words;
     in property <bool> selected-live;
 
     // word lists
@@ -90,310 +209,612 @@ export component MainWindow inherits Window {
     in-out property <int> spelling-index;
     in-out property <int> speed-index;
     in-out property <int> target-index;
+    in-out property <int> pill-index;
+    in-out property <int> theme-index;
     in-out property <bool> keep-history;
     in-out property <int> retention-days;
     in-out property <bool> overlay;
 
     callback toggle();
-    callback select(int);
+    callback try-pill();
+    callback select(string);
+    callback search(string);
     callback text-edited(string);
     callback copy-selected();
     callback delete-selected();
     callback delete-all();
-    callback new-dictation();
     callback save-lists();
     callback settings-changed();
+    callback dark-changed(bool);
+
+    property <bool> is-dark: theme-index == 0 ? Palette.color-scheme == ColorScheme.dark : theme-index == 2;
+    changed is-dark => {
+        Theme.dark = self.is-dark;
+        self.dark-changed(self.is-dark);
+    }
+    init => {
+        keys.focus();
+        Theme.dark = self.is-dark;
+        self.dark-changed(self.is-dark);
+    }
 
     title: "Tacira";
     icon: @image-url("../icons/128x128.png");
     preferred-width: 1000px;
-    preferred-height: 660px;
-    min-width: 780px;
-    min-height: 480px;
-    background: Theme.bg;
+    preferred-height: 680px;
+    min-width: 820px;
+    min-height: 520px;
+    background: Theme.bg0;
     default-font-family: "Plus Jakarta Sans";
     default-font-size: 14px;
 
+    property <int> search-tick;
+    keys := FocusScope {
+        // Strg+F jumps into the search from anywhere in the window
+        key-pressed(e) => {
+            if (e.modifiers.control && (e.text == "f" || e.text == "F")) {
+                root.page = 0;
+                root.search-tick += 1;
+                return accept;
+            }
+            reject
+        }
     HorizontalLayout {
         // sidebar
-        Rectangle {
-            width: 220px;
-            background: #0f1113;
-            VerticalLayout {
-                padding: 16px;
-                spacing: 4px;
+        VerticalLayout {
+            width: 224px;
+            padding-top: 20px;
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-bottom: 14px;
+            spacing: 2px;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-top: 2px;
+                padding-bottom: 26px;
+                Wordmark { mode: root.mode; height: 22px; }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            NavItem { text: "Diktate"; icon: @image-url("icons/doc.svg"); selected: root.page == 0; clicked => { root.page = 0; } }
+            NavItem { text: "Wortschatz"; icon: @image-url("icons/book.svg"); selected: root.page == 1; clicked => { root.page = 1; } }
+            NavItem { text: "Textbausteine"; icon: @image-url("icons/braces.svg"); selected: root.page == 2; clicked => { root.page = 2; } }
+            NavItem { text: "Einstellungen"; icon: @image-url("icons/sliders.svg"); selected: root.page == 3; clicked => { root.page = 3; } }
+            Rectangle { vertical-stretch: 1; }
+            rec := Rectangle {
+                height: 40px;
+                border-radius: 8px;
+                property <bool> stop: root.listening && !root.trial;
+                background: !root.can-toggle ? Theme.bg1
+                    : stop ? (rec-area.has-hover ? Theme.rec.brighter(8%) : Theme.rec)
+                    : rec-area.has-hover ? Theme.hover : Theme.bg1;
+                border-width: stop ? 0px : 1px;
+                border-color: Theme.line;
+                opacity: root.can-toggle ? 1 : 0.5;
+                accessible-role: button;
+                accessible-label: stop ? "Diktat beenden" : "Diktieren";
+                accessible-action-default => { if (root.can-toggle) { root.toggle(); } }
                 HorizontalLayout {
-                    padding-left: 6px;
-                    padding-bottom: 18px;
-                    padding-top: 6px;
-                    Wordmark { mode: root.mode; height: 22px; }
-                    Rectangle { horizontal-stretch: 1; }
+                    padding-left: 12px;
+                    padding-right: 8px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            border-radius: rec.stop ? 1px : 4px;
+                            background: rec.stop ? #ffffff : Theme.rec;
+                        }
+                    }
+                    Text {
+                        text: rec.stop ? "Stopp" : "Diktieren";
+                        color: rec.stop ? #ffffff : Theme.t1;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    for k in root.shortcut-keys: VerticalLayout { alignment: center; Kbd { text: k; } }
                 }
-                NavItem { text: "Diktate"; selected: root.page == 0; clicked => { root.page = 0; } }
-                NavItem { text: "Wortschatz"; selected: root.page == 1; clicked => { root.page = 1; } }
-                NavItem { text: "Textbausteine"; selected: root.page == 2; clicked => { root.page = 2; } }
-                NavItem { text: "Einstellungen"; selected: root.page == 3; clicked => { root.page = 3; } }
-                NavItem { text: "Über Tacira"; selected: root.page == 4; clicked => { root.page = 4; } }
-                Rectangle { vertical-stretch: 1; }
-                Text {
-                    text: root.status;
-                    color: root.mode == Mode.error || root.mode == Mode.offline ? Theme.rec : Theme.muted;
-                    font-size: 12px;
-                    wrap: word-wrap;
-                }
-                if root.preview != "": Text {
-                    text: root.preview;
-                    color: root.preview-partial ? Theme.muted : Theme.text;
-                    font-size: 12px;
-                    wrap: word-wrap;
-                    max-height: 60px;
-                    overflow: elide;
-                }
-                Rectangle { height: 8px; }
-                RecordButton {
+                rec-area := TouchArea {
                     enabled: root.can-toggle;
-                    active: root.listening;
+                    mouse-cursor: root.can-toggle ? pointer : default;
                     clicked => { root.toggle(); }
                 }
-                if root.shortcut != "": Label { text: "oder " + root.shortcut; horizontal-alignment: center; }
             }
-            Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+            HorizontalLayout {
+                padding-top: 8px;
+                padding-left: 4px;
+                spacing: 4px;
+                Text {
+                    text: root.problem || root.mode == Mode.connecting ? root.status : root.mode-label;
+                    color: root.problem ? Theme.rec : Theme.t3;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                about := Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 6px;
+                    background: about-area.has-hover ? Theme.hover : transparent;
+                    accessible-role: button;
+                    accessible-label: "Über Tacira";
+                    accessible-action-default => { root.page = 4; }
+                    Icon { width: 14px; height: 14px; source: @image-url("icons/info.svg"); tint: root.page == 4 ? Theme.accent : Theme.t3; }
+                    about-area := TouchArea { mouse-cursor: pointer; clicked => { root.page = 4; } }
+                }
+            }
         }
 
-        // pages
+        // content: one inset panel
         Rectangle {
             horizontal-stretch: 1;
+            background: Theme.bg0;
+            panel := Rectangle {
+                x: 0;
+                y: 8px;
+                width: parent.width - 8px;
+                height: parent.height - 16px;
+                border-radius: 10px;
+                background: Theme.bg1;
+                border-width: 1px;
+                border-color: Theme.line;
+                clip: true;
 
-            // 0: dictations
-            if root.page == 0: HorizontalLayout {
-                Rectangle {
-                    width: root.selected >= 0 ? 300px : parent.width;
+                // 0: dictations
+                if root.page == 0: HorizontalLayout {
                     VerticalLayout {
-                        padding: 16px;
-                        spacing: 10px;
+                        width: 320px;
                         HorizontalLayout {
-                            Heading { text: "Diktate"; }
-                            Rectangle { horizontal-stretch: 1; }
-                            TButton { text: "Neu"; clicked => { root.new-dictation(); } }
-                        }
-                        Label { text: root.today; }
-                        ScrollView {
-                            vertical-stretch: 1;
+                            height: 60px;
+                            padding-left: 14px;
+                            padding-right: 14px;
                             VerticalLayout {
-                                spacing: 2px;
-                                alignment: start;
-                                for row[i] in root.dictations: Rectangle {
-                                    height: 58px;
-                                    border-radius: 6px;
-                                    background: root.selected == i ? Theme.surface : row-area.has-hover ? #16191d : transparent;
-                                    VerticalLayout {
-                                        padding-left: 12px;
-                                        padding-right: 10px;
-                                        alignment: center;
-                                        spacing: 2px;
-                                        HorizontalLayout {
-                                            spacing: 6px;
-                                            if row.live: Rectangle {
-                                                width: 7px;
-                                                height: 7px;
-                                                y: 6px;
-                                                border-radius: 3.5px;
-                                                background: Theme.rec;
+                                alignment: center;
+                                Rectangle {
+                                    height: 34px;
+                                    border-radius: 8px;
+                                    background: Theme.bg2;
+                                    HorizontalLayout {
+                                        padding-left: 10px;
+                                        padding-right: 8px;
+                                        spacing: 8px;
+                                        VerticalLayout { alignment: center; Icon { source: @image-url("icons/search.svg"); tint: Theme.t3; } }
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            if root.query == "": Text { x: 0; width: parent.width; text: "Suchen"; color: Theme.t3; font-size: 13px; vertical-alignment: center; }
+                                            property <int> tick: root.search-tick;
+                                            changed tick => { search-input.focus(); }
+                                            search-input := TextInput {
+                                                text <=> root.query;
+                                                color: Theme.t1;
+                                                font-size: 13px;
+                                                vertical-alignment: center;
+                                                single-line: true;
+                                                edited => { root.search(self.text); }
                                             }
-                                            Label { text: row.meta; }
                                         }
-                                        Text { text: row.title; color: Theme.text; overflow: elide; }
+                                        VerticalLayout { alignment: center; HorizontalLayout { spacing: 3px; Kbd { text: "Strg"; } Kbd { text: "F"; } } }
                                     }
-                                    row-area := TouchArea { mouse-cursor: pointer; clicked => { root.select(i); } }
-                                }
-                                if root.dictations.length == 0: Text {
-                                    text: "Noch keine Diktate. Starte eines mit dem roten Knopf links unten.";
-                                    color: Theme.muted;
-                                    wrap: word-wrap;
                                 }
                             }
                         }
-                        if root.dictations.length > 0: TButton { text: "Alle löschen"; clicked => { root.delete-all(); } }
+                        ScrollView {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                padding-bottom: 12px;
+                                spacing: 4px;
+                                alignment: start;
+                                for row in root.rows: VerticalLayout {
+                                    spacing: 4px;
+                                    if row.header != "": HorizontalLayout {
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        padding-top: 10px;
+                                        padding-bottom: 4px;
+                                        Text { text: row.header; color: Theme.t3; font-size: 12px; font-weight: 600; horizontal-stretch: 1; }
+                                        Text { text: row.note; color: Theme.t3; font-size: 12px; }
+                                    }
+                                    Rectangle {
+                                        border-radius: 8px;
+                                        background: row.id == root.selected-id ? Theme.bg2 : row-area.has-hover ? Theme.hover : transparent;
+                                        accessible-role: list-item;
+                                        accessible-label: row.time + " " + row.text;
+                                        accessible-item-selected: row.id == root.selected-id;
+                                        accessible-action-default => { root.select(row.id); }
+                                        VerticalLayout {
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+                                            padding-top: 10px;
+                                            padding-bottom: 12px;
+                                            spacing: 3px;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                if row.live: VerticalLayout { alignment: center; RecDot { width: 6px; height: 6px; border-radius: 3px; } }
+                                                Text { text: row.time; color: Theme.t3; font-size: 12px; horizontal-stretch: 1; }
+                                                Text { text: row.tag; color: Theme.t3; font-size: 12px; }
+                                            }
+                                            Rectangle {
+                                                // two lines at most; the snippet is cut to fit, this only guards odd widths
+                                                height: min(snippet.preferred-height, 37px);
+                                                clip: true;
+                                                snippet := Text {
+                                                    x: 0;
+                                                    y: 0;
+                                                    width: parent.width;
+                                                    height: self.preferred-height;
+                                                    text: row.text;
+                                                    color: row.id == root.selected-id ? Theme.t1 : Theme.t2;
+                                                    wrap: word-wrap;
+                                                }
+                                            }
+                                        }
+                                        row-area := TouchArea { mouse-cursor: pointer; clicked => { root.select(row.id); } }
+                                    }
+                                }
+                                if root.rows.length == 0: Text {
+                                    text: root.has-dictations ? "Nichts gefunden" : "Noch keine Diktate";
+                                    color: Theme.t3;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    height: 120px;
+                                }
+                            }
+                        }
                     }
-                    if root.selected >= 0: Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+                    Rectangle { width: 1px; background: Theme.line; }
+                    if root.selected-id == "": VerticalLayout {
+                        alignment: center;
+                        spacing: 14px;
+                        Text {
+                            text: "Diktieren startet ein neues Diktat";
+                            color: Theme.t3;
+                            horizontal-alignment: center;
+                        }
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 3px;
+                            for k in root.shortcut-keys: Kbd { text: k; }
+                        }
+                    }
+                    if root.selected-id != "": VerticalLayout {
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            padding-left: 40px;
+                            padding-right: 16px;
+                            padding-top: 30px;
+                            spacing: 6px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Text { text: root.selected-heading; color: Theme.t1; font-size: 20px; font-weight: 600; letter-spacing: -0.3px; }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    if root.selected-live: VerticalLayout { alignment: center; RecDot { width: 6px; height: 6px; border-radius: 3px; } }
+                                    Text { text: root.selected-words; color: Theme.t3; font-size: 13px; }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: start;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Btn {
+                                        icon: @image-url("icons/trash.svg");
+                                        tooltip: "Löschen";
+                                        enabled: !root.selected-live;
+                                        clicked => { Tip.text = ""; root.delete-selected(); }
+                                    }
+                                    Btn { text: "Kopieren"; icon: @image-url("icons/copy.svg"); primary: true; clicked => { root.copy-selected(); } }
+                                }
+                            }
+                        }
+                        Flickable {
+                            vertical-stretch: 1;
+                            content-height: max(self.height, editor.preferred-height + 56px);
+                            editor := TextInput {
+                                x: 40px;
+                                y: 24px;
+                                width: min(parent.width - 80px, 620px);
+                                height: max(parent.height - 48px, self.preferred-height);
+                                single-line: false;
+                                wrap: word-wrap;
+                                text <=> root.selected-text;
+                                color: Theme.t1;
+                                font-size: 16px;
+                                selection-background-color: Theme.accent.transparentize(60%);
+                                selection-foreground-color: Theme.t1;
+                                edited => { root.text-edited(self.text); }
+                            }
+                        }
+                        HorizontalLayout {
+                            padding-left: 40px;
+                            padding-bottom: 16px;
+                            padding-top: 8px;
+                            spacing: 6px;
+                            VerticalLayout { alignment: center; Icon { width: 13px; height: 13px; source: @image-url("icons/lock.svg"); tint: Theme.t3; } }
+                            Text {
+                                text: root.keep-history ? "Nur auf diesem Rechner, gelöscht nach " + root.retention-days + (root.retention-days == 1 ? " Tag" : " Tagen") : "Nur auf diesem Rechner, nicht gespeichert";
+                                color: Theme.t3;
+                                font-size: 12px;
+                            }
+                        }
+                    }
                 }
-                if root.selected >= 0: VerticalLayout {
-                    padding: 16px;
-                    spacing: 10px;
+
+                // 1: vocabulary and replacements
+                if root.page == 1: VerticalLayout {
+                    padding: 36px;
+                    padding-left: 40px;
+                    spacing: 14px;
                     HorizontalLayout {
-                        spacing: 10px;
-                        Label { text: root.selected-meta; vertical-alignment: center; }
-                        Rectangle { horizontal-stretch: 1; }
-                        TButton { text: "Kopieren"; clicked => { root.copy-selected(); } }
-                        TButton { text: "Löschen"; enabled: !root.selected-live; clicked => { root.delete-selected(); } }
+                        H1 { text: "Wortschatz"; horizontal-stretch: 1; }
+                        Text { text: root.lists-status; color: root.lists-status == "Nicht gespeichert" ? Theme.rec : Theme.t3; font-size: 13px; vertical-alignment: center; }
+                        Rectangle { width: 12px; }
+                        Btn { text: "Speichern"; primary: true; clicked => { root.save-lists(); } }
                     }
-                    TextEdit {
+                    HorizontalLayout {
+                        spacing: 16px;
                         vertical-stretch: 1;
-                        text <=> root.selected-text;
-                        wrap: word-wrap;
-                        font-size: 15px;
-                        edited(t) => { root.text-edited(t); }
+                        VerticalLayout {
+                            spacing: 10px;
+                            GroupTitle { text: "Fachbegriffe"; }
+                            Field {
+                                vertical-stretch: 1;
+                                text <=> root.vocabulary;
+                                placeholder: "Ein Begriff pro Zeile, etwa\nCholezystolithiasis\nPantoprazol";
+                                edited => { root.lists-status = "Nicht gespeichert"; }
+                            }
+                        }
+                        VerticalLayout {
+                            spacing: 10px;
+                            GroupTitle { text: "Ersetzungen"; }
+                            Field {
+                                vertical-stretch: 1;
+                                text <=> root.replacements;
+                                placeholder: "falsch => richtig, etwa\nPanto Prazol => Pantoprazol";
+                                edited => { root.lists-status = "Nicht gespeichert"; }
+                            }
+                        }
                     }
                 }
-            }
 
-            // 1: vocabulary and replacements
-            if root.page == 1: VerticalLayout {
-                padding: 20px;
-                spacing: 10px;
-                Heading { text: "Wortschatz"; }
-                Label {
-                    text: "Eigene Fachbegriffe, ein Begriff pro Zeile: Tacira erkennt sie bevorzugt und korrigiert ähnlich klingende Wörter dorthin. Ersetzungen schreiben immer etwas anderes, Format: falsch => richtig.";
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    spacing: 16px;
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        spacing: 6px;
-                        Text { text: "Fachbegriffe"; color: Theme.text; }
-                        TextEdit { text <=> root.vocabulary; vertical-stretch: 1; edited => { root.lists-status = "Nicht gespeichert"; } }
+                // 2: snippets
+                if root.page == 2: VerticalLayout {
+                    padding: 36px;
+                    padding-left: 40px;
+                    spacing: 14px;
+                    HorizontalLayout {
+                        H1 { text: "Textbausteine"; horizontal-stretch: 1; }
+                        Text { text: root.lists-status; color: root.lists-status == "Nicht gespeichert" ? Theme.rec : Theme.t3; font-size: 13px; vertical-alignment: center; }
+                        Rectangle { width: 12px; }
+                        Btn { text: "Speichern"; primary: true; clicked => { root.save-lists(); } }
                     }
-                    VerticalLayout {
-                        spacing: 6px;
-                        Text { text: "Ersetzungen"; color: Theme.text; }
-                        TextEdit { text <=> root.replacements; vertical-stretch: 1; edited => { root.lists-status = "Nicht gespeichert"; } }
+                    Text { text: "Sag „Baustein“ und den Namen, etwa „Baustein Gruß“."; color: Theme.t3; font-size: 13px; }
+                    Field {
+                        vertical-stretch: 1;
+                        text <=> root.snippets;
+                        placeholder: "# Name\nText des Bausteins";
+                        edited => { root.lists-status = "Nicht gespeichert"; }
                     }
                 }
-                HorizontalLayout {
-                    spacing: 12px;
-                    TButton { text: "Speichern"; clicked => { root.save-lists(); } }
-                    Label {
-                        text: root.lists-status;
-                        color: root.lists-status == "Nicht gespeichert" ? Theme.rec : Theme.muted;
-                        vertical-alignment: center;
-                    }
-                }
-            }
 
-            // 2: snippets
-            if root.page == 2: VerticalLayout {
-                padding: 20px;
-                spacing: 10px;
-                Heading { text: "Textbausteine"; }
-                Label {
-                    text: "Sag „Baustein“ und den Namen, z. B. „Baustein Knie MRT“, und der Text wird eingefügt. Jeder Baustein beginnt mit einer Zeile „# Name“, darunter steht der Text.";
-                    wrap: word-wrap;
-                }
-                TextEdit { text <=> root.snippets; vertical-stretch: 1; font-size: 14px; edited => { root.lists-status = "Nicht gespeichert"; } }
-                HorizontalLayout {
-                    spacing: 12px;
-                    TButton { text: "Speichern"; clicked => { root.save-lists(); } }
-                    Label {
-                        text: root.lists-status;
-                        color: root.lists-status == "Nicht gespeichert" ? Theme.rec : Theme.muted;
-                        vertical-alignment: center;
+                // 3: settings
+                if root.page == 3: ScrollView {
+                    HorizontalLayout {
+                        padding-left: 40px;
+                        padding-right: 40px;
+                        padding-top: 30px;
+                        padding-bottom: 36px;
+                        VerticalLayout {
+                            max-width: 720px;
+                            alignment: start;
+                            H1 { text: "Einstellungen"; }
+                            Rectangle { height: 24px; }
+
+                            GroupTitle { text: "Erkennung"; }
+                            Rectangle { height: 10px; }
+                            Group {
+                                SetRow {
+                                    title: "Profil";
+                                    first: true;
+                                    Segmented {
+                                        options: ["Medizin", "Allgemein"];
+                                        hints: ["Korrigiert zum medizinischen Wortschatz hin", "Für Briefe, Studium und alles andere"];
+                                        index <=> root.profile-index;
+                                        changed => { root.settings-changed(); }
+                                    }
+                                }
+                                SetRow {
+                                    title: "Tempo";
+                                    Segmented {
+                                        options: ["Automatisch", "Genau", "Schnell"];
+                                        hints: ["Genau bei Medizin, schnell bei Allgemein", "Rund 2 s, zwei Modelle gleichen sich ab", "Text nach rund 0,5 s"];
+                                        index <=> root.speed-index;
+                                        changed => { root.settings-changed(); }
+                                    }
+                                }
+                                SetRow {
+                                    title: "Zeichensetzung";
+                                    Segmented {
+                                        options: ["Automatisch", "Gesprochen"];
+                                        hints: ["Tacira setzt Punkt und Komma selbst", "Satzzeichen nur auf Ansage, etwa „Punkt“"];
+                                        index <=> root.punctuation-index;
+                                        changed => { root.settings-changed(); }
+                                    }
+                                }
+                                SetRow {
+                                    title: "Rechtschreibung";
+                                    Segmented {
+                                        options: ["Neu", "Alt"];
+                                        hints: ["dass, Fluss", "daß, Fluß"];
+                                        index <=> root.spelling-index;
+                                        changed => { root.settings-changed(); }
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: 26px; }
+                            HorizontalLayout {
+                                GroupTitle { text: "Diktier-Pille"; vertical-alignment: center; horizontal-stretch: 1; }
+                                try := Rectangle {
+                                    height: 28px;
+                                    width: try-row.preferred-width + 24px;
+                                    border-radius: 8px;
+                                    background: try-area.has-hover ? Theme.hover : Theme.bg2;
+                                    accessible-role: button;
+                                    accessible-label: root.trial ? "Test beenden" : "Ausprobieren";
+                                    accessible-action-default => { root.try-pill(); }
+                                    try-row := HorizontalLayout {
+                                        alignment: center;
+                                        spacing: 7px;
+                                        VerticalLayout { alignment: center; RecDot { width: 7px; height: 7px; border-radius: 3.5px; } }
+                                        Text { text: root.trial ? "Test beenden" : "Ausprobieren"; color: Theme.t1; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                                    }
+                                    try-area := TouchArea {
+                                        enabled: root.can-toggle && (root.trial || !root.listening);
+                                        mouse-cursor: pointer;
+                                        clicked => { root.try-pill(); }
+                                    }
+                                }
+                            }
+                            Rectangle { height: 10px; }
+                            HorizontalLayout {
+                                spacing: 12px;
+                                PickCard {
+                                    label: "Kompakt";
+                                    selected: root.pill-index == 0;
+                                    clicked => { root.pill-index = 0; root.settings-changed(); }
+                                    MiniCompact { }
+                                }
+                                PickCard {
+                                    label: "Mit Text";
+                                    selected: root.pill-index == 1;
+                                    clicked => { root.pill-index = 1; root.settings-changed(); }
+                                    MiniText { }
+                                }
+                            }
+                            Rectangle { height: 10px; }
+                            Group {
+                                SetRow {
+                                    title: "Beim Diktieren in andere Programme zeigen";
+                                    first: true;
+                                    Toggle { checked <=> root.overlay; toggled => { root.settings-changed(); } }
+                                }
+                            }
+
+                            Rectangle { height: 26px; }
+                            GroupTitle { text: "Text landet"; }
+                            Rectangle { height: 10px; }
+                            HorizontalLayout {
+                                spacing: 12px;
+                                PickCard {
+                                    label: "Im aktiven Programm";
+                                    selected: root.target-index == 0;
+                                    clicked => { root.target-index = 0; root.settings-changed(); }
+                                    Rectangle {
+                                        width: 74%;
+                                        height: 86px;
+                                        border-radius: 6px;
+                                        background: Theme.pill;
+                                        border-width: 1px;
+                                        border-color: Theme.line;
+                                        Bars { x: 14px; y: 14px; widths: [150px, 170px, 110px, 0px]; }
+                                        Rectangle { x: 14px; y: 50px; width: 84px; height: 5px; border-radius: 2.5px; background: Theme.accent; }
+                                        Rectangle { x: 102px; y: 47px; width: 2px; height: 11px; background: Theme.t1; }
+                                    }
+                                }
+                                PickCard {
+                                    label: "In Tacira";
+                                    selected: root.target-index == 1;
+                                    clicked => { root.target-index = 1; root.settings-changed(); }
+                                    Rectangle {
+                                        width: 74%;
+                                        height: 86px;
+                                        border-radius: 6px;
+                                        background: Theme.pill;
+                                        border-width: 1px;
+                                        border-color: Theme.line;
+                                        clip: true;
+                                        HorizontalLayout {
+                                            Rectangle { width: 22%; VerticalLayout { padding: 9px; Bars { widths: [26px, 18px, 22px]; accent: 0; } } }
+                                            Rectangle { width: 1px; background: Theme.line; }
+                                            Rectangle { width: 30%; VerticalLayout { padding: 9px; Bars { widths: [46px, 34px, 40px]; } } }
+                                            Rectangle { width: 1px; background: Theme.line; }
+                                            Rectangle { VerticalLayout { padding: 9px; Bars { widths: [84px, 66px, 44px]; accent: 2; } } }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle { height: 26px; }
+                            GroupTitle { text: "Darstellung & Daten"; }
+                            Rectangle { height: 10px; }
+                            Group {
+                                SetRow {
+                                    title: "Erscheinungsbild";
+                                    first: true;
+                                    Segmented {
+                                        options: ["System", "Hell", "Dunkel"];
+                                        index <=> root.theme-index;
+                                        changed => { root.settings-changed(); }
+                                    }
+                                }
+                                SetRow {
+                                    title: "Diktate speichern";
+                                    Toggle { checked <=> root.keep-history; toggled => { root.settings-changed(); } }
+                                }
+                                if root.keep-history: SetRow {
+                                    title: "Aufbewahren";
+                                    Segmented {
+                                        options: ["1 Tag", "7 Tage", "30 Tage", "90 Tage"];
+                                        hints: ["", "Für Patientendaten empfohlen", "", ""];
+                                        index: root.retention-days <= 1 ? 0 : root.retention-days <= 7 ? 1 : root.retention-days <= 30 ? 2 : 3;
+                                        changed(i) => {
+                                            root.retention-days = i == 0 ? 1 : i == 1 ? 7 : i == 2 ? 30 : 90;
+                                            root.settings-changed();
+                                        }
+                                    }
+                                }
+                                if root.has-dictations: SetRow {
+                                    title: "Alle Diktate";
+                                    Btn { text: "Löschen"; clicked => { root.delete-all(); } }
+                                }
+                                if root.shortcut-keys.length == 0: SetRow {
+                                    title: "Tastenkürzel";
+                                    Text { text: "Im Desktop auf „tacira --toggle“ legen"; color: Theme.t2; font-size: 13px; }
+                                }
+                            }
+                        }
                     }
                 }
-            }
 
-            // 3: settings
-            if root.page == 3: ScrollView {
-                VerticalLayout {
-                    padding: 20px;
-                    spacing: 18px;
+                // 4: about
+                if root.page == 4: VerticalLayout {
+                    padding: 36px;
+                    padding-left: 40px;
+                    spacing: 10px;
                     alignment: start;
-                    Heading { text: "Einstellungen"; }
-                    SettingRow {
-                        title: "Profil";
-                        hint: "Medizin nutzt den medizinischen Wortschatz. Allgemein passt für Studium, Briefe und alles andere.";
-                        ComboBox {
-                            width: 200px;
-                            model: ["Medizin", "Allgemein"];
-                            current-index <=> root.profile-index;
-                            selected => { root.settings-changed(); }
-                        }
+                    H1 { text: "Tacira " + root.version; }
+                    Rectangle { height: 6px; }
+                    Text { text: "Live-Diktat, das die Praxis nie verlässt. Sprache wird ausschließlich auf diesem Rechner verarbeitet."; color: Theme.t1; wrap: word-wrap; }
+                    Text { text: "© 2026 Tom Stieh. Alle Rechte vorbehalten."; color: Theme.t3; font-size: 13px; }
+                    Rectangle { height: 14px; }
+                    GroupTitle { text: "Verwendete Komponenten"; }
+                    Text {
+                        text: "Spracherkennung: Whisper large-v3-turbo (MIT, OpenAI), Parakeet TDT 0.6B v3 (CC BY 4.0, NVIDIA). Sprachaktivität: Silero VAD (MIT). Schrift: Plus Jakarta Sans (SIL OFL 1.1). Icons: Lucide (ISC). Fachwortschatz u. a. aus der ICD-10-GM, Alphabetisches Verzeichnis, herausgegeben vom BfArM im Auftrag des BMG; entstanden auf Basis des Diagnosenthesaurus des Zentralinstituts für die kassenärztliche Versorgung (Zi).";
+                        color: Theme.t2;
+                        font-size: 13px;
+                        wrap: word-wrap;
                     }
-                    SettingRow {
-                        title: "Zeichensetzung";
-                        hint: "Automatisch: Tacira setzt Punkt und Komma selbst. Gesprochen: nur was du sagst („Punkt“, „Komma“).";
-                        ComboBox {
-                            width: 200px;
-                            model: ["Automatisch", "Gesprochen"];
-                            current-index <=> root.punctuation-index;
-                            selected => { root.settings-changed(); }
-                        }
-                    }
-                    SettingRow {
-                        title: "Tempo";
-                        hint: "Schnell: Text steht nach rund einer halben Sekunde, etwas weniger genau. Genau: rund zwei Sekunden, mit Abgleich zweier Modelle. Automatisch: schnell für Allgemein, genau für Medizin.";
-                        ComboBox {
-                            width: 200px;
-                            model: ["Automatisch", "Genau", "Schnell"];
-                            current-index <=> root.speed-index;
-                            selected => { root.settings-changed(); }
-                        }
-                    }
-                    SettingRow {
-                        title: "Rechtschreibung";
-                        hint: "Neue Rechtschreibung (dass, Fluss) oder alte (daß, Fluß).";
-                        ComboBox {
-                            width: 200px;
-                            model: ["Neu", "Alt"];
-                            current-index <=> root.spelling-index;
-                            selected => { root.settings-changed(); }
-                        }
-                    }
-                    SettingRow {
-                        title: "Text landet";
-                        hint: "In anderem Programm: Tacira tippt dort, wo der Cursor steht. In Tacira: im Diktate-Fenster, zum Überarbeiten und Kopieren.";
-                        ComboBox {
-                            width: 200px;
-                            model: ["In anderem Programm", "In Tacira"];
-                            current-index <=> root.target-index;
-                            selected => { root.settings-changed(); }
-                        }
-                    }
-                    SettingRow {
-                        title: "Kompaktfenster beim Diktieren";
-                        hint: "Kleines Fenster im Vordergrund, solange du in ein anderes Programm diktierst.";
-                        Switch { checked <=> root.overlay; toggled => { root.settings-changed(); } }
-                    }
-                    SettingRow {
-                        title: "Diktate speichern";
-                        hint: "Nur auf diesem Rechner. Medizinische Diktate enthalten Patientendaten, deshalb werden sie nach der Aufbewahrungsfrist gelöscht.";
-                        Switch { checked <=> root.keep-history; toggled => { root.settings-changed(); } }
-                    }
-                    SettingRow {
-                        title: "Aufbewahrung (Tage)";
-                        hint: "";
-                        SpinBox {
-                            width: 120px;
-                            minimum: 1;
-                            maximum: 3650;
-                            enabled: root.keep-history;
-                            value <=> root.retention-days;
-                            edited => { root.settings-changed(); }
-                        }
-                    }
-                    if root.shortcut == "": SettingRow {
-                        title: "Tastenkürzel";
-                        hint: "Unter Wayland vergibt der Desktop die Kürzel. Leg dort eines auf den Befehl: tacira --toggle";
-                    }
+                    AboutSlint { height: 110px; }
                 }
-            }
-
-            // 4: about
-            if root.page == 4: VerticalLayout {
-                padding: 20px;
-                spacing: 10px;
-                alignment: start;
-                Heading { text: "Tacira " + root.version; }
-                Text { text: "Live-Diktat, das die Praxis nie verlässt. Sprache wird ausschließlich auf diesem Rechner verarbeitet."; color: Theme.text; wrap: word-wrap; }
-                Label { text: "© 2026 Tom Stieh. Alle Rechte vorbehalten."; }
-                Rectangle { height: 8px; }
-                Text { text: "Verwendete Komponenten"; color: Theme.text; font-weight: 600; }
-                Label {
-                    text: "Spracherkennung: Whisper large-v3-turbo (MIT, OpenAI), Parakeet TDT 0.6B v3 (CC BY 4.0, NVIDIA). Sprachaktivität: Silero VAD (MIT). Schrift: Plus Jakarta Sans (SIL OFL 1.1). Fachwortschatz u. a. aus der ICD-10-GM, Alphabetisches Verzeichnis, herausgegeben vom BfArM im Auftrag des BMG; entstanden auf Basis des Diagnosenthesaurus des Zentralinstituts für die kassenärztliche Versorgung (Zi).";
-                    wrap: word-wrap;
-                }
-                AboutSlint { height: 110px; }
             }
         }
     }
+
+    }
+    TipLayer { }
 }

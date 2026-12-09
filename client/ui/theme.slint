@@ -3,14 +3,46 @@ import "fonts/PlusJakartaSans-SemiBold.ttf";
 
 export enum Mode { connecting, idle, listening, speaking, finishing, offline, error }
 
+// Neutral surfaces in steps instead of shadows; two accents: teal for "yours/active", red for "microphone live".
 export global Theme {
-    out property <color> bg: #121417;
-    out property <color> surface: #181b1f;
-    out property <color> line: #2a2e34;
-    out property <color> text: #e6e8eb;
-    out property <color> muted: #8b929b;
-    out property <color> accent: #4fb3a6;   // ready
-    out property <color> rec: #d9534f;      // microphone live
+    in-out property <bool> dark: true;
+    out property <color> bg0: dark ? #121212 : #ececec;       // window, sidebar
+    out property <color> bg1: dark ? #1a1a1a : #fbfbfb;       // inset panel
+    out property <color> bg2: dark ? #232323 : #f0f0f0;       // fields, groups, selection
+    out property <color> track: dark ? #1a1a1a : #e6e6e6;     // segmented control track
+    out property <color> thumb: dark ? #303030 : #ffffff;
+    out property <color> line: dark ? #2b2b2b : #e2e2e2;
+    out property <color> line-strong: dark ? #3e3e3e : #cdcdcd;
+    out property <color> field: dark ? #666666 : #a5a5a5;
+    out property <color> t1: dark ? #f0f0f0 : #161616;
+    out property <color> t2: dark ? #b3b3b3 : #4d4d4d;
+    out property <color> t3: dark ? #808080 : #757575;
+    out property <color> accent: dark ? #4fb3a6 : #1b7f74;
+    out property <color> on-accent: dark ? #0b1a18 : #ffffff;
+    out property <color> rec: dark ? #e5534b : #d63c34;
+    out property <color> pill: dark ? #1c1c1c : #ffffff;
+    out property <color> pill-foot: dark ? #262626 : #f1f1f1;
+    out property <color> pill-line: dark ? #474747 : #d4d4d4;
+    out property <color> quiet: dark ? #555555 : #b9b9b9;
+    out property <color> hover: dark ? #1f1f1f : #f4f4f4;
+}
+
+// One tooltip for the whole window, drawn last so nothing covers it.
+export global Tip {
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+}
+
+export component TipLayer inherits Rectangle {
+    visible: Tip.text != "";
+    x: Tip.x - self.width;
+    y: Tip.y;
+    width: tip-text.preferred-width + 20px;
+    height: 28px;
+    border-radius: 6px;
+    background: Theme.t1;
+    tip-text := Text { text: Tip.text; color: Theme.bg1; font-size: 12px; vertical-alignment: center; }
 }
 
 // The brand's i-dot doubles as the status light.
@@ -20,14 +52,13 @@ export component Wordmark inherits Rectangle {
     property <float> dot-x: 0.6144;
     property <float> dot-y: 0.1515;
     property <float> dot-r: 0.0346;
-    property <bool> pulsing: mode == Mode.speaking;
     width: self.height * 3.0842;
 
     Image {
         source: @image-url("wortmarke.svg");
         width: parent.width;
         height: parent.height;
-        colorize: Theme.text;
+        colorize: Theme.t1;
     }
     dot := Rectangle {
         property <length> r: parent.width * dot-r;
@@ -38,114 +69,224 @@ export component Wordmark inherits Rectangle {
         border-radius: r;
         background: mode == Mode.idle ? Theme.accent
             : (mode == Mode.listening || mode == Mode.speaking || mode == Mode.finishing) ? Theme.rec
-            : mode == Mode.connecting ? Theme.muted
+            : mode == Mode.connecting ? Theme.t3
             : transparent;
         border-width: (mode == Mode.offline || mode == Mode.error) ? 1px : 0px;
         border-color: Theme.rec;
         opacity: mode == Mode.finishing ? 0.5 : 1.0;
         animate opacity { duration: 150ms; }
     }
-    // soft halo while speech is detected, instead of a blinking dot
-    Rectangle {
-        property <length> r: dot.r * 2.2;
-        x: dot.x + dot.r - r;
-        y: dot.y + dot.r - r;
-        width: 2 * r;
-        height: 2 * r;
-        border-radius: r;
-        background: Theme.rec;
-        opacity: pulsing ? 0.22 : 0;
-        animate opacity { duration: 200ms; }
-    }
 }
 
-export component TButton inherits Rectangle {
+export component Icon inherits Image {
+    in property <color> tint: Theme.t2;
+    width: 16px;
+    height: 16px;
+    colorize: tint;
+}
+
+export component Kbd inherits Rectangle {
     in property <string> text;
-    in property <bool> enabled: true;
-    in property <bool> active;
-    callback clicked();
-    height: 32px;
-    width: label.preferred-width + 30px;
-    border-radius: 6px;
-    background: Theme.surface;
+    width: max(18px, label.preferred-width + 10px);
+    height: 19px;
+    border-radius: 4px;
+    background: Theme.bg2;
     border-width: 1px;
-    border-color: !enabled ? Theme.line : active ? Theme.rec : area.has-hover ? Theme.muted : Theme.line;
-    label := Text {
-        text: root.text;
-        color: !enabled ? Theme.muted : active ? Theme.rec : Theme.text;
-        font-size: 14px;
-        vertical-alignment: center;
-    }
-    area := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? pointer : default;
-        clicked => { root.clicked(); }
-    }
+    border-color: Theme.line-strong;
+    label := Text { text: root.text; color: Theme.t2; font-size: 11px; font-weight: 600; }
 }
 
-export component IconButton inherits Rectangle {
-    in property <string> glyph;
+export component RecDot inherits Rectangle {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: Theme.rec;
+}
+
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> primary;
+    in property <bool> enabled: true;
     in property <string> tooltip;
     callback clicked();
-    width: 22px;
-    height: 22px;
-    border-radius: 4px;
-    background: area.has-hover ? Theme.surface : transparent;
+    height: 34px;
+    width: text == "" ? 34px : row.preferred-width + 24px;
+    border-radius: 8px;
+    background: !enabled ? transparent
+        : primary ? (area.pressed ? Theme.accent.darker(15%) : area.has-hover ? Theme.accent.brighter(8%) : Theme.accent)
+        : (area.pressed ? Theme.bg2.darker(5%) : area.has-hover ? Theme.bg2 : transparent);
+    opacity: enabled ? 1 : 0.4;
     accessible-role: button;
-    accessible-label: tooltip;
-    Text { text: glyph; color: area.has-hover ? Theme.text : Theme.muted; font-size: 15px; }
-    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-}
-
-
-// The one control that matters most: big, with a recording dot, red while the microphone is live.
-export component RecordButton inherits Rectangle {
-    in property <bool> enabled: true;
-    in property <bool> active;
-    in property <string> text: active ? "Diktat beenden" : "Diktat starten";
-    in property <string> hint;
-    callback clicked();
-    height: 48px;
-    border-radius: 10px;
-    background: !enabled ? Theme.surface
-        : active ? (area.pressed ? #b8423e : area.has-hover ? #e0625e : Theme.rec)
-        : (area.pressed ? #20242a : area.has-hover ? #22262c : #1c1f24);
-    border-width: 1px;
-    border-color: !enabled ? Theme.line : active ? Theme.rec : area.has-hover ? Theme.muted : #3a3f46;
-    animate background { duration: 120ms; }
-    accessible-role: button;
-    accessible-label: text;
+    accessible-label: text != "" ? text : tooltip;
     accessible-action-default => { if (enabled) { clicked(); } }
-
-    HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 16px;
-        spacing: 12px;
+    row := HorizontalLayout {
         alignment: center;
-        VerticalLayout {
+        spacing: 6px;
+        if root.icon.width > 0: VerticalLayout {
             alignment: center;
-            // idle: red dot; recording: white stop square
-            Rectangle {
-                width: 14px;
-                height: 14px;
-                border-radius: active ? 3px : 7px;
-                background: !enabled ? Theme.muted : active ? white : Theme.rec;
-                animate border-radius { duration: 150ms; }
-            }
+            Icon { source: root.icon; tint: root.primary ? Theme.on-accent : Theme.t2; }
         }
-        VerticalLayout {
-            alignment: center;
-            Text {
-                text: root.text;
-                color: !enabled ? Theme.muted : active ? white : Theme.text;
-                font-size: 15px;
-                font-weight: 600;
-            }
+        if root.text != "": Text {
+            text: root.text;
+            color: root.primary ? Theme.on-accent : Theme.t2;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
         }
     }
     area := TouchArea {
         enabled: root.enabled;
         mouse-cursor: root.enabled ? pointer : default;
         clicked => { root.clicked(); }
+        changed has-hover => {
+            if (root.tooltip != "") {
+                Tip.text = self.has-hover ? root.tooltip : "";
+                Tip.x = root.absolute-position.x + root.width;
+                Tip.y = root.absolute-position.y + root.height + 8px;
+            }
+        }
     }
+}
+
+// Track with a filled thumb on the active option; hints appear as tooltip on hover.
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in property <[string]> hints;
+    in-out property <int> index;
+    callback changed(int);
+    height: 34px;
+    width: row.preferred-width + 6px;
+    border-radius: 8px;
+    background: Theme.track;
+    accessible-role: tab-list;
+    row := HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for opt[i] in root.options: Rectangle {
+            property <bool> on: i == root.index;
+            width: label.preferred-width + 28px;
+            border-radius: 6px;
+            background: on ? Theme.thumb : area.has-hover ? Theme.bg2 : transparent;
+            border-width: on ? 1px : 0px;
+            border-color: Theme.line-strong;
+            accessible-role: tab;
+            accessible-label: opt;
+            accessible-item-selected: on;
+            accessible-action-default => { root.index = i; root.changed(i); }
+            label := Text {
+                text: opt;
+                color: on ? Theme.t1 : Theme.t2;
+                font-size: 13px;
+                font-weight: on ? 600 : 400;
+            }
+            area := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    if (root.index != i) {
+                        root.index = i;
+                        root.changed(i);
+                    }
+                }
+                changed has-hover => {
+                    if (i < root.hints.length && root.hints[i] != "") {
+                        Tip.text = self.has-hover ? root.hints[i] : "";
+                        Tip.x = parent.absolute-position.x + parent.width;
+                        Tip.y = parent.absolute-position.y + parent.height + 10px;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in-out property <bool> checked;
+    callback toggled(bool);
+    width: 44px;
+    height: 24px;
+    border-radius: 12px;
+    background: checked ? Theme.accent : Theme.track;
+    border-width: checked ? 0px : 1px;
+    border-color: Theme.field;
+    accessible-role: switch;
+    accessible-checked: checked;
+    accessible-action-default => { checked = !checked; toggled(checked); }
+    animate background { duration: 120ms; }
+    Rectangle {
+        x: root.checked ? root.width - self.width - 3px : 3px;
+        y: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: root.checked ? #ffffff : Theme.field;
+        animate x { duration: 120ms; easing: ease-out; }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+// The recording wave: one bar per level, centered on a line, grows up and down.
+export component Wave inherits Rectangle {
+    in property <[float]> levels;
+    in property <color> tint: Theme.accent;
+    in property <length> bar: 3px;
+    property <length> step: levels.length > 1 ? (self.width - bar) / (levels.length - 1) : 0;
+    for l[i] in root.levels: Rectangle {
+        x: i * root.step;
+        width: root.bar;
+        height: max(2px, l * root.height);
+        y: (root.height - self.height) / 2;
+        border-radius: root.bar / 2;
+        background: root.tint;
+    }
+}
+
+// A selectable picture: preview on top, radio and name below.
+export component PickCard inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    callback clicked();
+    height: 178px;
+    border-radius: 10px;
+    background: Theme.bg2;
+    border-width: selected ? 1.5px : 0px;
+    border-color: Theme.accent;
+    accessible-role: radio-button;
+    accessible-label: label;
+    accessible-checked: selected;
+    accessible-action-default => { clicked(); }
+    preview := Rectangle {
+        x: 6px;
+        y: 6px;
+        width: parent.width - 12px;
+        height: 128px;
+        border-radius: 6px;
+        background: Theme.dark ? Theme.bg1 : Theme.bg0;
+        clip: true;
+        @children
+    }
+    HorizontalLayout {
+        y: 140px;
+        height: 32px;
+        padding-left: 14px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                border-width: root.selected ? 5px : 1.5px;
+                border-color: root.selected ? Theme.accent : Theme.field;
+            }
+        }
+        Text { text: root.label; color: Theme.t1; font-size: 14px; vertical-alignment: center; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }

@@ -4850,6 +4850,7 @@ dependencies = [
  "global-hotkey",
  "hound",
  "log",
+ "png",
  "serde",
  "serde_json",
  "slint",

@@ -31,6 +31,7 @@ toml = { version = "1.2.3", default-features = false, features = ["display", "pa
 dirs = { version = "7.0.0", default-features = false }
 arboard = { version = "3.7.0", features = ["wayland-data-control"] }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+png = "0.18.1"
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 enigo = "0.6.1"
