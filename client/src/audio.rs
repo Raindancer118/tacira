@@ -75,6 +75,50 @@ impl Chunker {
     }
 }
 
+/// Loudness of `parts` equal slices of a chunk, 0..1 on a dB scale from about a whisper (-55 dBFS)
+/// to clear speech close to the microphone (-15 dBFS).
+pub fn levels(chunk: &[i16], parts: usize) -> Vec<f32> {
+    const FLOOR: f32 = -55.0;
+    const TOP: f32 = -15.0;
+    let size = chunk.len().div_ceil(parts.max(1)).max(1);
+    chunk
+        .chunks(size)
+        .map(|part| {
+            let rms = (part.iter().map(|s| (*s as f32 / 32768.0).powi(2)).sum::<f32>() / part.len() as f32).sqrt();
+            if rms <= 0.0 { 0.0 } else { ((20.0 * rms.log10() - FLOOR) / (TOP - FLOOR)).clamp(0.0, 1.0) }
+        })
+        .collect()
+}
+
+/// The last `n` levels, oldest first: the bars of the recording wave.
+pub struct Meter {
+    bars: std::collections::VecDeque<f32>,
+    n: usize,
+}
+
+impl Meter {
+    pub fn new(n: usize) -> Self {
+        Self { bars: std::iter::repeat_n(0.0, n).collect(), n }
+    }
+
+    pub fn push(&mut self, levels: &[f32]) {
+        for l in levels {
+            self.bars.push_back(*l);
+        }
+        while self.bars.len() > self.n {
+            self.bars.pop_front();
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.bars = std::iter::repeat_n(0.0, self.n).collect();
+    }
+
+    pub fn bars(&self) -> Vec<f32> {
+        self.bars.iter().copied().collect()
+    }
+}
+
 /// A running microphone stream. cpal streams are not Send, so it lives on its own thread.
 pub struct Capture {
     stop: Arc<AtomicBool>,
@@ -191,6 +235,30 @@ mod tests {
         let high = rms(&Resampler::new(48_000, 1).process(&sine(48_000, 0.5, 15_000.0)));
         assert!(low > 10_000.0, "{low}");
         assert!(high < low / 2.0, "{high} vs {low}");
+    }
+
+    fn tone(amp: f32, n: usize) -> Vec<i16> {
+        (0..n).map(|i| ((i as f32 * 0.3).sin() * amp * 32767.0) as i16).collect()
+    }
+
+    #[test]
+    fn level_is_zero_for_silence_and_high_for_speech() {
+        assert_eq!(levels(&[0; CHUNK], 4), vec![0.0; 4]);
+        let loud = levels(&tone(0.5, CHUNK), 4);
+        assert!(loud.iter().all(|l| *l > 0.9), "{loud:?}");
+        let quiet = levels(&tone(0.01, CHUNK), 1)[0];
+        assert!(quiet > 0.0 && quiet < 0.6, "{quiet}");
+    }
+
+    #[test]
+    fn meter_keeps_the_newest_bars() {
+        let mut m = Meter::new(3);
+        assert_eq!(m.bars(), vec![0.0; 3]);
+        m.push(&[0.1, 0.2]);
+        m.push(&[0.3, 0.4]);
+        assert_eq!(m.bars(), vec![0.2, 0.3, 0.4]);
+        m.clear();
+        assert_eq!(m.bars(), vec![0.0; 3]);
     }
 
     #[test]
