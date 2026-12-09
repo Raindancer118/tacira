@@ -4,6 +4,7 @@ pub mod engine;
 pub mod history;
 pub mod inject;
 pub mod ipc;
+pub mod listing;
 pub mod settings;
 pub mod view;
 pub mod workspace;
