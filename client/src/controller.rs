@@ -43,11 +43,15 @@ pub struct Controller {
     engine_version: Option<String>,
     /// false: the text goes into Tacira's own editor, nothing is typed into other programs
     typing: bool,
+    /// characters this dictation has put out so far, so cancelling can take them back
+    typed: usize,
+    /// cancelled: whatever the engine still sends until it confirms the stop is dropped
+    discarding: bool,
 }
 
 impl Controller {
     pub fn new(injector: Option<Box<dyn Injector>>) -> Self {
-        Self { injector, listening: false, typing: true, engine_version: None }
+        Self { injector, listening: false, typing: true, engine_version: None, typed: 0, discarding: false }
     }
 
     pub fn set_typing(&mut self, typing: bool) {
@@ -56,10 +60,35 @@ impl Controller {
 
     pub fn set_listening(&mut self, on: bool) -> Action {
         self.listening = on;
+        if on {
+            self.typed = 0;
+            self.discarding = false;
+        }
         if on { status(State::Listening, "Ich höre zu") } else { status(State::Finishing, "Letzte Worte …") }
     }
 
+    /// Abandons the running dictation: takes back what it typed and ignores the engine's last words.
+    /// The caller stops the microphone and the engine.
+    pub fn cancel(&mut self) -> Vec<Action> {
+        let chars = std::mem::take(&mut self.typed);
+        self.listening = false;
+        self.discarding = true;
+        if self.typing && chars > 0 {
+            if let Some(Err(e)) = self.injector.as_mut().map(|i| i.backspace(chars)) {
+                return vec![status(State::Error, format!("Löschen fehlgeschlagen: {e}"))];
+            }
+        }
+        vec![Action::Ui(UiEvent::Removed { chars }), status(State::Finishing, "Verworfen")]
+    }
+
     pub fn on_event(&mut self, ev: EngineEvent) -> Vec<Action> {
+        if self.discarding {
+            match ev {
+                EngineEvent::Stopped | EngineEvent::Disconnected | EngineEvent::Ready { .. } => self.discarding = false,
+                EngineEvent::Error { .. } => {}
+                _ => return vec![],
+            }
+        }
         match ev {
             EngineEvent::Ready { version } => {
                 self.engine_version = Some(version);
@@ -74,11 +103,15 @@ impl Controller {
             EngineEvent::Provisional { text } => vec![Action::Ui(UiEvent::Provisional { text })],
             EngineEvent::Final { text, .. } => self.type_text(text),
             EngineEvent::Undo { chars } if !self.typing => {
+                self.typed = self.typed.saturating_sub(chars);
                 vec![Action::Ui(UiEvent::Removed { chars }), self.back_to_listening()]
             }
             EngineEvent::Undo { chars } => match self.injector.as_mut().map(|i| i.backspace(chars)) {
                 Some(Err(e)) => vec![status(State::Error, format!("Löschen fehlgeschlagen: {e}"))],
-                _ => vec![Action::Ui(UiEvent::Removed { chars }), self.back_to_listening()],
+                _ => {
+                    self.typed = self.typed.saturating_sub(chars);
+                    vec![Action::Ui(UiEvent::Removed { chars }), self.back_to_listening()]
+                }
             },
             EngineEvent::Command { name } if name == "mic_off" => vec![Action::StopMic],
             EngineEvent::Command { .. } | EngineEvent::Pong | EngineEvent::Discard | EngineEvent::Reloaded => {
@@ -111,13 +144,17 @@ impl Controller {
 
     fn type_text(&mut self, text: String) -> Vec<Action> {
         if !self.typing {
+            self.typed += text.chars().count();
             return vec![Action::Ui(UiEvent::Typed { text }), self.back_to_listening()];
         }
         let Some(injector) = self.injector.as_mut() else {
             return vec![status(State::Error, "Kein Weg gefunden, Text einzugeben")];
         };
         match injector.type_text(&text) {
-            Ok(()) => vec![Action::Ui(UiEvent::Typed { text }), self.back_to_listening()],
+            Ok(()) => {
+                self.typed += text.chars().count();
+                vec![Action::Ui(UiEvent::Typed { text }), self.back_to_listening()]
+            }
             Err(e) => vec![status(State::Error, format!("Eingabe fehlgeschlagen: {e}"))],
         }
     }
@@ -197,6 +234,39 @@ mod tests {
         assert_eq!(c.on_event(prov())[0], Action::Ui(UiEvent::Provisional { text: " Vorläufig".into() }));
         assert_eq!(c.on_event(EngineEvent::Provisional { text: String::new() })[0],
                    Action::Ui(UiEvent::Provisional { text: String::new() }));
+    }
+
+    #[test]
+    fn cancel_erases_what_this_dictation_typed_and_drops_late_finals() {
+        let rec = Recorder::default();
+        let mut c = Controller::new(Some(Box::new(rec.clone())));
+        c.on_event(fin("Vorher. "));
+        c.set_listening(true);
+        c.on_event(fin("Erster Satz."));
+        c.on_event(fin(" Zweiter."));
+        c.on_event(EngineEvent::Undo { chars: 1 });
+        let acts = c.cancel();
+        assert_eq!(*rec.0.lock().unwrap(), "Vorher. ");
+        assert_eq!(acts[0], Action::Ui(UiEvent::Removed { chars: "Erster Satz. Zweiter".chars().count() }));
+        // the engine still flushes its last words after stop: they must not be typed
+        assert!(c.on_event(fin(" Nachzügler.")).is_empty());
+        assert!(c.on_event(EngineEvent::Partial { text: "x".into() }).is_empty());
+        assert_eq!(*rec.0.lock().unwrap(), "Vorher. ");
+        assert!(matches!(c.on_event(EngineEvent::Stopped)[0], Action::Ui(UiEvent::Status { state: State::Idle, .. })));
+        c.set_listening(true);
+        c.on_event(fin("Neu."));
+        assert_eq!(*rec.0.lock().unwrap(), "Vorher. Neu.");
+    }
+
+    #[test]
+    fn cancel_in_tacira_only_takes_back_the_editor_text() {
+        let rec = Recorder::default();
+        let mut c = Controller::new(Some(Box::new(rec.clone())));
+        c.set_typing(false);
+        c.set_listening(true);
+        c.on_event(fin("Für die Arbeit."));
+        assert_eq!(c.cancel()[0], Action::Ui(UiEvent::Removed { chars: 15 }));
+        assert_eq!(*rec.0.lock().unwrap(), "");
     }
 
     #[test]
