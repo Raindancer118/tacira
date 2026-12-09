@@ -24,6 +24,9 @@ pub struct Settings {
     pub keep_history: bool,
     pub retention_days: u32,
     pub overlay: bool,
+    /// recording pill while dictating into other programs: "kompakt" (wave only) or "text"
+    pub pill: String,
+    pub theme: String,
 }
 
 impl Default for Settings {
@@ -38,6 +41,8 @@ impl Default for Settings {
             // dictations can hold patient data; keep them only briefly unless the user decides otherwise
             retention_days: 7,
             overlay: true,
+            pill: "text".into(),
+            theme: "system".into(),
         }
     }
 }
@@ -46,6 +51,8 @@ pub const PROFILES: [&str; 2] = ["medizin", "allgemein"];
 pub const PUNCTUATION: [&str; 2] = ["auto", "spoken"];
 pub const SPELLING: [&str; 2] = ["neu", "alt"];
 pub const SPEED: [&str; 3] = ["auto", "genau", "schnell"];
+pub const PILLS: [&str; 2] = ["kompakt", "text"];
+pub const THEMES: [&str; 3] = ["system", "hell", "dunkel"];
 
 impl Settings {
     pub fn load(path: &Path) -> Self {
@@ -90,6 +97,12 @@ impl Settings {
         }
         if !SPEED.contains(&self.speed.as_str()) {
             self.speed = d.speed;
+        }
+        if !PILLS.contains(&self.pill.as_str()) {
+            self.pill = d.pill;
+        }
+        if !THEMES.contains(&self.theme.as_str()) {
+            self.theme = d.theme;
         }
         self.retention_days = self.retention_days.clamp(1, 3650);
         self
@@ -198,5 +211,19 @@ mod tests {
         assert_eq!(s.speed, "auto");
         assert_eq!(s.retention_days, 1);
         assert!(s.keep_history);
+    }
+
+    #[test]
+    fn pill_and_theme_default_and_sanitize() {
+        let d = Settings::default();
+        assert_eq!((d.pill.as_str(), d.theme.as_str()), ("text", "system"));
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("client.toml");
+        std::fs::write(&p, "pill = \"riesig\"\ntheme = \"pink\"\n").unwrap();
+        let s = Settings::load(&p);
+        assert_eq!((s.pill.as_str(), s.theme.as_str()), ("text", "system"));
+        std::fs::write(&p, "pill = \"kompakt\"\ntheme = \"hell\"\n").unwrap();
+        let s = Settings::load(&p);
+        assert_eq!((s.pill.as_str(), s.theme.as_str()), ("kompakt", "hell"));
     }
 }
