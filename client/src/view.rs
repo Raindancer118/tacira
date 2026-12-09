@@ -13,6 +13,8 @@ pub struct View {
     pub words: usize,
     pub listening: bool,
     pub can_toggle: bool,
+    /// confirmed text of the running dictation, for the recording pill
+    pub recent: String,
 }
 
 impl Default for View {
@@ -25,6 +27,7 @@ impl Default for View {
             words: 0,
             listening: false,
             can_toggle: false,
+            recent: String::new(),
         }
     }
 }
@@ -39,7 +42,11 @@ impl View {
             UiEvent::Status { state, message } => {
                 self.state = *state;
                 self.status = message.clone();
+                let was_listening = self.listening;
                 self.listening = matches!(state, State::Listening | State::Speaking | State::Finishing);
+                if self.listening && !was_listening {
+                    self.recent.clear();
+                }
                 self.can_toggle = !matches!(state, State::Connecting | State::Offline);
                 // a preview nobody confirmed is stale once the dictation is over
                 if *state == State::Idle && self.preview_partial {
@@ -55,10 +62,14 @@ impl View {
             }
             UiEvent::Typed { text } => {
                 self.words += count_words(text);
+                self.recent.push_str(text);
                 self.preview = text.trim().to_string();
                 self.preview_partial = false;
             }
-            UiEvent::Removed { .. } => {
+            UiEvent::Removed { chars } => {
+                for _ in 0..*chars {
+                    self.recent.pop();
+                }
                 self.preview = "Letzte Eingabe gelöscht".into();
                 self.preview_partial = false;
             }
@@ -73,6 +84,32 @@ impl View {
         }
         let tail: String = chars[chars.len() - (PREVIEW_CHARS - 1)..].iter().collect();
         format!("…{}", tail.trim_start())
+    }
+
+    /// What the "Mit Text" pill shows: (confirmed part, confirmed plus pending words), cut to the newest
+    /// `max` characters. The first is always a prefix of the second, so the UI can draw it on top.
+    pub fn pill_text(&self, max: usize) -> (String, String) {
+        let fin = self.recent.split_whitespace().collect::<Vec<_>>().join(" ");
+        let pending = if self.preview_partial { self.preview.split_whitespace().collect::<Vec<_>>().join(" ") } else { String::new() };
+        let all = match (fin.is_empty(), pending.is_empty()) {
+            (_, true) => fin.clone(),
+            (true, false) => pending,
+            (false, false) => format!("{fin} {pending}"),
+        };
+        let chars: Vec<char> = all.chars().collect();
+        if chars.len() <= max {
+            return (fin, all);
+        }
+        let mut start = chars.len() - (max - 1);
+        // start at a word, not in the middle of one
+        while start < chars.len() && chars[start - 1] != ' ' {
+            start += 1;
+        }
+        let fin_len = fin.chars().count();
+        let tail: String = chars[start..].iter().collect();
+        let fin_tail: String = if fin_len > start { chars[start..fin_len].iter().collect() } else { String::new() };
+        let mark = |s: String| if s.is_empty() { s } else { format!("…{s}") };
+        (mark(fin_tail), format!("…{tail}"))
     }
 
     pub fn count_line(&self) -> String {
@@ -155,6 +192,32 @@ mod tests {
         assert!(line.starts_with('…'));
         assert!(line.ends_with("Schmerzen vor."));
         assert!(line.chars().count() <= PREVIEW_CHARS);
+    }
+
+    #[test]
+    fn pill_shows_this_dictation_with_partial_words_after_it() {
+        let mut v = View::default();
+        v.apply(&status(State::Idle));
+        v.apply(&UiEvent::Typed { text: "Alt.".into() });
+        v.apply(&status(State::Listening));
+        v.apply(&UiEvent::Typed { text: "Befund: Sinusrhythmus.".into() });
+        v.apply(&UiEvent::Partial { text: "Troponin neg".into() });
+        assert_eq!(v.pill_text(200), ("Befund: Sinusrhythmus.".to_string(), "Befund: Sinusrhythmus. Troponin neg".to_string()));
+        v.apply(&UiEvent::Typed { text: " Troponin negativ.".into() });
+        v.apply(&UiEvent::Removed { chars: 9 });
+        assert_eq!(v.pill_text(200).1, "Befund: Sinusrhythmus. Troponin");
+    }
+
+    #[test]
+    fn pill_text_keeps_the_newest_words() {
+        let mut v = View::default();
+        v.apply(&status(State::Listening));
+        v.apply(&UiEvent::Typed { text: "eins zwei drei vier fünf sechs sieben".into() });
+        v.apply(&UiEvent::Partial { text: "acht".into() });
+        let (fin, all) = v.pill_text(20);
+        assert_eq!(all, "…sechs sieben acht");
+        assert_eq!(fin, "…sechs sieben");
+        assert!(all.starts_with(&fin));
     }
 
     #[test]
