@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Tacira Redesign Vorschau</title>
+<style>
+@font-face { font-family: "Jakarta"; src: url("../../../client/ui/fonts/PlusJakartaSans-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Jakarta"; src: url("../../../client/ui/fonts/PlusJakartaSans-SemiBold.ttf"); font-weight: 600; }
+.dark {
+  --bg0: #121212; --bg1: #1a1a1a; --bg2: #232323; --thumb: #303030; --line: #2b2b2b; --line-strong: #3e3e3e; --field: #666;
+  --t1: #f0f0f0; --t2: #b3b3b3; --t3: #808080;
+  --accent: #4fb3a6; --on-accent: #0b1a18; --rec: #e5534b;
+  --pill: #1c1c1c; --pill-foot: #262626; --pill-line: #474747; --shadow: 0 10px 28px rgba(0,0,0,.5);
+  --stage: #0b0b0b; --scene: #1f2124; --quiet: #555;
+}
+.light {
+  --bg0: #ececec; --bg1: #fbfbfb; --bg2: #f0f0f0; --thumb: #ffffff; --line: #e2e2e2; --line-strong: #cdcdcd; --field: #a5a5a5;
+  --t1: #161616; --t2: #4d4d4d; --t3: #757575;
+  --accent: #1b7f74; --on-accent: #ffffff; --rec: #d63c34;
+  --pill: #ffffff; --pill-foot: #f1f1f1; --pill-line: #d4d4d4; --shadow: 0 10px 28px rgba(0,0,0,.12);
+  --stage: #dcdcdc; --scene: #cfd3d6; --quiet: #b9b9b9;
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: #0b0b0b; font-family: "Jakarta", sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+.stage { background: var(--stage); color: var(--t1); padding: 48px; display: grid; gap: 40px 40px; grid-template-columns: 1000px 1fr; align-items: start; }
+.cap { font-size: 13px; color: var(--t3); margin-bottom: 12px; }
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: round; flex: none; }
+
+/* window: dark sidebar, content as one inset panel */
+.win { width: 1000px; height: 660px; background: var(--bg0); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+  display: grid; grid-template-columns: 224px 1fr; }
+.side { display: flex; flex-direction: column; padding: 20px 12px 14px; }
+.mark { position: relative; height: 22px; width: calc(22px * 3.0842); margin: 2px 10px 26px; }
+.mark img { width: 100%; height: 100%; display: block; }
+.light .mark img { filter: invert(1); }
+.mark i { position: absolute; border-radius: 50%; background: var(--accent);
+  width: calc(22px * 3.0842 * 0.0692); height: calc(22px * 3.0842 * 0.0692);
+  left: calc(22px * 3.0842 * (0.6144 - 0.0346)); top: calc(22px * 0.1515 - 22px * 3.0842 * 0.0346); }
+.nav { display: grid; gap: 2px; }
+.nav a { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 8px; font-size: 14px; color: var(--t2); }
+.nav a .n { margin-left: auto; font-size: 12px; color: var(--t3); }
+.nav a.on { background: var(--bg1); color: var(--t1); }
+.nav a.on svg { color: var(--accent); }
+.side .foot { margin-top: auto; }
+.rec { display: flex; align-items: center; gap: 10px; width: 100%; height: 40px; padding: 0 8px 0 12px; border-radius: 8px;
+  background: var(--bg1); border: 1px solid var(--line); color: var(--t1); font: 600 14px "Jakarta"; }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--rec); }
+.kbds { margin-left: auto; display: flex; gap: 3px; }
+kbd { font: 600 11px "Jakarta"; color: var(--t2); background: var(--bg2); border: 1px solid var(--line-strong); border-bottom-width: 2px;
+  border-radius: 4px; padding: 1px 5px; min-width: 18px; text-align: center; line-height: 15px; }
+.status { font-size: 12px; color: var(--t3); margin: 10px 4px 0; }
+
+.panel { margin: 8px 8px 8px 0; background: var(--bg1); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: grid; grid-template-columns: 336px 1fr; min-width: 0; }
+.list { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
+.top { height: 56px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+.search { flex: 1; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 10px; background: var(--bg2); border-radius: 8px; color: var(--t3); font-size: 13px; }
+.search .k { margin-left: auto; display: flex; gap: 3px; }
+.ib { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--t2); }
+.sum { padding: 4px 20px 4px; font-size: 12px; color: var(--t3); }
+.sum b { color: var(--t1); font-weight: 600; }
+.group { padding: 18px 20px 6px; font-size: 12px; font-weight: 600; color: var(--t3); }
+.rows { display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; padding: 0 8px; }
+.row { padding: 10px 12px 11px; border-radius: 8px; min-width: 0; }
+.row .meta { display: flex; gap: 8px; font-size: 12px; color: var(--t3); margin-bottom: 4px; }
+.row .meta .p { margin-left: auto; }
+.row .txt { font-size: 14px; color: var(--t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row.on { background: var(--bg2); }
+.row.on .txt { color: var(--t1); }
+
+.doc { display: flex; flex-direction: column; min-width: 0; }
+.doc .top { justify-content: space-between; padding: 0 12px 0 32px; border-bottom: 1px solid var(--line); }
+.doc .top .m { font-size: 13px; color: var(--t3); }
+.btn { height: 32px; padding: 0 12px; border-radius: 8px; border: 0; background: transparent; color: var(--t2);
+  font: 600 13px "Jakarta"; display: inline-flex; align-items: center; gap: 6px; }
+.btn.pri { background: var(--accent); color: var(--on-accent); }
+.body { padding: 28px 32px; font-size: 15px; line-height: 1.7; overflow: hidden; }
+.body p { margin-bottom: 16px; max-width: 60ch; }
+.body .lbl { font-weight: 600; }
+.local { margin-top: auto; padding: 12px 32px; font-size: 12px; color: var(--t3); display: flex; align-items: center; gap: 6px; }
+
+/* settings */
+.set { height: auto; }
+.set .panel { grid-template-columns: 1fr; }
+.sets { padding: 30px 40px 36px; max-width: 760px; }
+.sets h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.015em; margin-bottom: 24px; }
+.gh { font-size: 13px; font-weight: 600; color: var(--t3); margin: 26px 0 10px 2px; display: flex; align-items: center; }
+.gh:first-of-type { margin-top: 0; }
+.gh .try { margin-left: auto; }
+.grp { background: var(--bg2); border-radius: 10px; padding: 0 16px; }
+.sr { display: flex; align-items: center; justify-content: space-between; min-height: 52px; border-top: 1px solid var(--line); font-size: 14px; }
+.sr:first-child { border-top: 0; }
+.seg { display: inline-flex; background: var(--bg1); border-radius: 8px; padding: 3px; gap: 2px; }
+.seg span { position: relative; font-size: 13px; padding: 5px 14px; border-radius: 6px; color: var(--t2); }
+.seg span.on { background: var(--thumb); color: var(--t1); font-weight: 600; box-shadow: 0 0 0 1px var(--line-strong); }
+.light .seg { background: var(--bg0); }
+.light .seg span.on { box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); }
+.seg span.hov { background: var(--bg2); color: var(--t1); }
+.seg .tip { position: absolute; top: calc(100% + 10px); right: 0; white-space: nowrap; background: var(--t1); color: var(--bg1);
+  font-size: 12px; font-weight: 400; padding: 6px 10px; border-radius: 6px; z-index: 2; color: var(--bg1); }
+.sw { width: 44px; height: 24px; border-radius: 999px; background: var(--accent); position: relative; }
+.sw::after { content: ""; position: absolute; right: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
+.pick { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
+.opt { background: var(--bg2); border-radius: 10px; padding: 6px; box-shadow: inset 0 0 0 1px transparent; }
+.opt.on { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.opt .pv { position: relative; height: 128px; border-radius: 6px; background: var(--bg1); display: grid; place-items: center; overflow: hidden; }
+.light .opt .pv { background: var(--bg0); }
+.opt .nm { display: flex; align-items: center; gap: 8px; padding: 11px 8px 5px; font-size: 14px; }
+.rad { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--field); flex: none; }
+.opt.on .rad { border: 5px solid var(--accent); }
+.sc { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%) scale(.56); width: 540px; }
+.try { height: 28px; padding: 0 12px; border-radius: 8px; background: var(--bg2); color: var(--t1); font: 600 12px "Jakarta"; display: inline-flex; align-items: center; gap: 7px; }
+.try .dot { width: 7px; height: 7px; }
+.app, .tac { width: 74%; height: 86px; border-radius: 6px; background: var(--pill); box-shadow: 0 0 0 1px var(--line); }
+.app { padding: 12px 14px; display: grid; gap: 8px; align-content: start; }
+.app i, .tac i { display: block; height: 5px; border-radius: 3px; background: var(--line-strong); }
+.app .ins { display: flex; align-items: center; gap: 2px; }
+.app .ins i, .tac i.a { background: var(--accent); }
+.app .ins b { width: 1.5px; height: 11px; background: var(--t1); }
+.tac { display: grid; grid-template-columns: 22% 30% 1fr; overflow: hidden; }
+.tac > div { border-right: 1px solid var(--line); padding: 9px; display: grid; gap: 6px; align-content: start; }
+.tac > div:last-child { border: 0; }
+
+/* pills */
+.pills { display: grid; gap: 28px; }
+.scene { background: var(--scene); border-radius: 12px; padding: 28px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+.scene.h { flex-direction: row; justify-content: center; gap: 24px; }
+.cap2 { display: inline-flex; align-items: center; gap: 10px; height: 36px; padding: 0 14px; border-radius: 999px;
+  background: var(--pill); border: 1px solid var(--pill-line); box-shadow: var(--shadow); }
+.mw { display: flex; align-items: center; gap: 2px; height: 20px; }
+.mw span { width: 2px; border-radius: 1px; background: var(--accent); }
+.mw.quiet span { background: var(--quiet); }
+.rw { width: 540px; border-radius: 18px; background: var(--pill); border: 1px solid var(--pill-line); box-shadow: var(--shadow); padding: 6px; }
+.rw .body2 { height: 92px; padding: 14px 16px 0; display: flex; align-items: flex-start; }
+.rw .big { width: 100%; height: 64px; align-self: center; justify-content: space-between; gap: 0; }
+.rw .big span { width: 3px; }
+.rw .line { font-size: 16px; line-height: 1.5; color: var(--t1); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.rw .par { color: var(--t3); }
+.rw .cur { display: inline-flex; height: 14px; gap: 2px; vertical-align: -1px; margin-left: 4px; }
+.rw .foot2 { height: 36px; border-radius: 12px; background: var(--pill-foot); display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 13px; color: var(--t3); }
+.rw .foot2 .r { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+.rw .foot2 .r span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* minimal pass */
+.win { height: 680px; }
+.panel { grid-template-columns: 320px 1fr; }
+.top { height: 60px; padding: 0 14px; }
+.search { height: 34px; }
+.group { display: flex; justify-content: space-between; padding: 14px 22px 8px; }
+.group span { font-weight: 400; }
+.rows { gap: 4px; padding: 0 10px; }
+.row { padding: 10px 12px 12px; }
+.row .meta { margin-bottom: 3px; }
+.row .p { margin-left: auto; }
+.row .txt { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.45; }
+.dh { display: flex; justify-content: space-between; align-items: flex-start; padding: 36px 40px 0; }
+.dh h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.015em; }
+.dh .m { font-size: 13px; color: var(--t3); margin-top: 4px; }
+.acts { display: flex; gap: 6px; }
+.btn.ico { width: 34px; padding: 0; justify-content: center; }
+.btn { height: 34px; }
+.body { padding: 28px 40px; font-size: 16px; line-height: 1.75; }
+.body p { margin-bottom: 18px; max-width: 62ch; }
+.local { padding: 16px 40px; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="doc" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></symbol>
+  <symbol id="braces" viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+</svg>
+
+<div class="stage dark" id="dark"></div>
+<div class="stage light" id="light"></div>
+
+<script>
+const kb = (...k) => k.map(x => `<kbd>${x}</kbd>`).join("");
+const foot = `<div class="foot2"><span class="dot"></span>Medizin · Genau<div class="r"><span>Stopp ${kb("Strg","Alt","D")}</span><span>Abbrechen ${kb("Esc")}</span></div></div>`;
+const rwText = (fin, par, quiet) => `<div class="rw"><div class="body2"><span class="line">${fin}${par ? ` <span class="par">${par}</span>` : ""}<span class="mw cur${quiet ? " quiet" : ""}" data-amp="${quiet ? 2 : 14}" data-n="4"></span></span></div>${foot}</div>`;
+const rwWave = `<div class="rw"><div class="body2"><div class="mw big" data-amp="60" data-n="72"></div></div>${foot}</div>`;
+const compact = q => `<div class="cap2"><span class="dot"></span><div class="mw${q ? " quiet" : ""}" data-amp="${q ? 2 : 18}" data-n="22"></div></div>`;
+
+const side = on => `<aside class="side">
+  <div class="mark"><img src="wortmarke.svg" alt="tacira"><i></i></div>
+  <nav class="nav">
+    <a${on == 0 ? ' class="on"' : ""}><svg class="i"><use href="#doc"/></svg>Diktate</a>
+    <a><svg class="i"><use href="#book"/></svg>Wortschatz</a>
+    <a><svg class="i"><use href="#braces"/></svg>Textbausteine</a>
+    <a${on == 3 ? ' class="on"' : ""}><svg class="i"><use href="#sliders"/></svg>Einstellungen</a>
+  </nav>
+  <div class="foot"><button class="rec"><span class="dot"></span>Diktieren<span class="kbds">${kb("Strg","Alt","D")}</span></button><p class="status">Medizin · Genau</p></div>
+</aside>`;
+
+const rows = [
+  ["10:42","58","Medizin","Anamnese: Die Patientin stellt sich mit seit drei Tagen bestehenden thorakalen Schmerzen vor.",1],
+  ["10:18","31","Medizin","Diagnose: Verdacht auf Cholezystolithiasis. Therapie: Pantoprazol 40 mg einmal täglich."],
+  ["09:51","44","Medizin","Röntgen-Thorax in zwei Ebenen: kein Pneumothorax, kein Pleuraerguss, Herz normal groß."],
+  ["08:37","27","Allgemein","Hallo Jana, können wir das Teamtreffen am Donnerstag auf 14 Uhr verschieben?"],
+  null,
+  ["17:05","63","Medizin","Zustand nach Appendektomie 2012. Aktuell Gonarthrose rechts mit Belastungsschmerz."],
+  ["16:22","19","Medizin","Wiedervorstellung in vier Wochen zur Kontrolle der Laborwerte."],
+];
+const row = r => `<div class="row${r[4] ? " on" : ""}"><div class="meta"><span>${r[0]}</span>${r[2] != "Medizin" ? `<span class="p">${r[2]}</span>` : ""}</div><div class="txt">${r[3]}</div></div>`;
+
+const mainWin = `<div><p class="cap">Hauptfenster</p><div class="win">${side(0)}
+  <section class="panel">
+    <div class="list">
+      <div class="top"><div class="search"><svg class="i"><use href="#search"/></svg>Suchen<span class="k">${kb("Strg","F")}</span></div></div>
+      <p class="group">Heute<span>412 Wörter · 6 min gespart</span></p><div class="rows">${rows.slice(0,4).map(row).join("")}</div>
+      <p class="group">Gestern</p><div class="rows">${rows.slice(5).map(row).join("")}</div>
+    </div>
+    <div class="doc">
+      <div class="dh"><div><h2>Heute, 10:42</h2><p class="m">58 Wörter</p></div>
+        <span class="acts"><button class="btn ico"><svg class="i"><use href="#trash"/></svg></button><button class="btn pri"><svg class="i"><use href="#copy"/></svg>Kopieren</button></span></div>
+      <div class="body">
+        <p><span class="lbl">Anamnese:</span> Die Patientin stellt sich mit seit drei Tagen bestehenden thorakalen Schmerzen vor. Die Schmerzen strahlen in den linken Arm aus, begleitend besteht Dyspnoe.</p>
+        <p><span class="lbl">Befund:</span> Im EKG Sinusrhythmus, keine ST-Hebungen. Troponin negativ.</p>
+        <p><span class="lbl">Therapie:</span> Pantoprazol 40 mg einmal täglich, Kontrolle in einer Woche.</p>
+      </div>
+      <div class="local"><svg class="i" style="width:13px;height:13px"><use href="#lock"/></svg>Nur auf diesem Rechner, gelöscht nach 7 Tagen</div>
+    </div>
+  </section></div></div>`;
+
+const seg = (opts, on, extra = "") => `<div class="seg">${opts.map((o, i) => `<span${i == on ? ' class="on"' : ""}>${o}</span>`).join("")}${extra}</div>`;
+const setWin = theme => `<div><p class="cap">Einstellungen</p><div class="win set">${side(3)}
+  <section class="panel"><div class="sets">
+    <h1>Einstellungen</h1>
+    <p class="gh">Erkennung</p>
+    <div class="grp">
+      <div class="sr">Profil${seg(["Medizin","Allgemein"],0)}</div>
+      <div class="sr">Tempo${seg(["Automatisch","Genau","Schnell"],0)}</div>
+      <div class="sr">Zeichensetzung<div class="seg"><span class="on">Automatisch</span><span class="hov">Gesprochen<span class="tip">Satzzeichen nur auf Ansage, etwa „Punkt“</span></span></div></div>
+      <div class="sr">Rechtschreibung${seg(["Neu","Alt"],0)}</div>
+    </div>
+    <p class="gh">Diktier-Pille<span class="try"><span class="dot"></span>Ausprobieren</span></p>
+    <div class="pick">
+      <div class="opt"><div class="pv">${compact(false)}</div><p class="nm"><span class="rad"></span>Kompakt</p></div>
+      <div class="opt on"><div class="pv"><div class="sc">${rwText("Befund: Im EKG Sinusrhythmus, keine ST-Hebungen.","Troponin negativ")}</div></div><p class="nm"><span class="rad"></span>Mit Text</p></div>
+    </div>
+    <p class="gh">Text landet</p>
+    <div class="pick">
+      <div class="opt on"><div class="pv"><div class="app"><i style="width:80%"></i><i style="width:92%"></i><i style="width:60%"></i><div class="ins"><i style="width:46%"></i><b></b></div></div></div><p class="nm"><span class="rad"></span>Im aktiven Programm</p></div>
+      <div class="opt"><div class="pv"><div class="tac"><div><i class="a" style="width:80%"></i><i style="width:60%"></i><i style="width:70%"></i></div><div><i style="width:90%"></i><i style="width:70%"></i><i style="width:80%"></i></div><div><i style="width:90%"></i><i style="width:75%"></i><i class="a" style="width:50%"></i></div></div></div><p class="nm"><span class="rad"></span>In Tacira</p></div>
+    </div>
+    <p class="gh">Darstellung &amp; Daten</p>
+    <div class="grp">
+      <div class="sr">Erscheinungsbild${seg(["System","Hell","Dunkel"], theme == "light" ? 1 : 2)}</div>
+      <div class="sr">Diktate speichern<span class="sw"></span></div>
+    </div>
+  </div></section></div></div>`;
+
+const pills = `<div class="pills">
+  <div><p class="cap">Pille „Kompakt“ · spricht, Pause</p><div class="scene h">${compact(false)}${compact(true)}</div></div>
+  <div><p class="cap">Pille „Mit Text“ · hört zu, Text läuft, Pause</p><div class="scene">${rwWave}${rwText("Befund: Im EKG Sinusrhythmus, keine ST-Hebungen.","Troponin negativ, Kontrolle")}${rwText("Befund: Im EKG Sinusrhythmus, keine ST-Hebungen. Troponin negativ, Kontrolle in einer Woche.","",true)}</div></div>
+</div>`;
+
+for (const t of ["dark", "light"]) document.getElementById(t).innerHTML = mainWin + pills + setWin(t);
+
+document.querySelectorAll(".mw").forEach((el, k) => { let r = 11 + (k % 5);
+  const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
+  const n = +el.dataset.n, big = el.classList.contains("big");
+  for (let i = 0; i < n; i++) { const x = i / (n - 1);
+    const env = big ? Math.max(0.04, Math.sin(Math.PI * x) ** 1.5 * (0.35 + 0.65 * Math.abs(Math.sin(x * 9.5))))
+                    : Math.max(0.12, Math.sin(i / 3.2) * 0.5 + 0.55);
+    const b = document.createElement("span"); b.style.height = Math.max(2, Math.round(env * el.dataset.amp * (0.5 + rnd() * 0.5))) + "px"; el.appendChild(b); } });
+</script>
+</body>
+</html>
