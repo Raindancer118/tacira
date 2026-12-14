@@ -1,5 +1,5 @@
 //! Client <-> real engine: streams the engine's test recording like a microphone and checks what gets typed.
-//! Needs the engine checkout and models; run with TACIRA_E2E=1 (CI skips it).
+//! Needs the engine checkout and models; run with TACIRA_E2E=1 (only the Windows package job does).
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -36,7 +36,11 @@ async fn dictation_through_real_engine() -> Result<()> {
     }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../engine").canonicalize()?;
     let port = 8799;
-    let bin = engine::dev_engine_binary().expect("run `uv sync` in engine/ first");
+    // TACIRA_ENGINE_BIN: test a packaged engine (Windows build) instead of the dev venv
+    let bin = std::env::var_os("TACIRA_ENGINE_BIN")
+        .map(std::path::PathBuf::from)
+        .or_else(engine::dev_engine_binary)
+        .expect("run `uv sync` in engine/ first");
     let _engine = tokio::process::Command::new(bin)
         .args(["--port", &port.to_string(), "--recognizer", "parakeet"])
         .kill_on_drop(true)

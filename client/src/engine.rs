@@ -90,16 +90,27 @@ pub async fn connect(url: &str) -> Result<Link> {
     Ok(Link { tx: out_tx, rx: ev_rx })
 }
 
-/// Command that starts the engine: TACIRA_ENGINE_CMD, an installed `tacira-engine`, or the dev checkout.
+/// Command that starts the engine: TACIRA_ENGINE_CMD, the one shipped next to this program,
+/// an installed `tacira-engine`, or the dev checkout.
 pub fn engine_command() -> Option<(String, Vec<String>)> {
     if let Ok(cmd) = std::env::var("TACIRA_ENGINE_CMD") {
         let mut parts = cmd.split_whitespace().map(String::from);
         return parts.next().map(|p| (p, parts.collect()));
     }
+    if let Some(path) = std::env::current_exe().ok().and_then(|exe| bundled_engine(&exe)) {
+        return Some((path.to_string_lossy().into(), vec![]));
+    }
     if let Ok(path) = which::which("tacira-engine") {
         return Some((path.to_string_lossy().into(), vec![]));
     }
     dev_engine_binary().map(|p| (p.to_string_lossy().into(), vec![]))
+}
+
+/// Installer layout: `<app>/tacira.exe` next to `<app>/engine/tacira-engine.exe`.
+pub fn bundled_engine(exe: &std::path::Path) -> Option<std::path::PathBuf> {
+    let name = if cfg!(windows) { "tacira-engine.exe" } else { "tacira-engine" };
+    let path = exe.parent()?.join("engine").join(name);
+    path.is_file().then_some(path)
 }
 
 /// The engine inside the dev checkout's venv. Started directly: `uv run` would leave the Python
@@ -117,12 +128,23 @@ pub async fn connect_or_start(url: &str, wait: Duration) -> Result<(Link, Option
     }
     let (prog, args) = engine_command().ok_or_else(|| anyhow!("engine not running and no way to start it found"))?;
     log::info!("starting engine: {prog} {}", args.join(" "));
-    let mut child = tokio::process::Command::new(prog)
-        .args(args)
+    let data_dir = crate::settings::data_dir();
+    let mut cmd = tokio::process::Command::new(prog);
+    cmd.args(args)
         .env("TACIRA_CONFIG_DIR", crate::settings::config_dir())
-        .env("TACIRA_DATA_DIR", crate::settings::data_dir())
-        .kill_on_drop(true)
-        .spawn()?;
+        .env("TACIRA_DATA_DIR", &data_dir)
+        .kill_on_drop(true);
+    // without a console (Windows GUI app) the engine's log would vanish; it says why it failed to start
+    if std::fs::create_dir_all(&data_dir).is_ok() {
+        if let Ok(log) = std::fs::File::create(data_dir.join("engine.log")) {
+            if let Ok(err) = log.try_clone() {
+                cmd.stdout(log).stderr(err);
+            }
+        }
+    }
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no black console box next to the app
+    let mut child = cmd.spawn()?;
     let deadline = tokio::time::Instant::now() + wait;
     while tokio::time::Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -151,6 +173,17 @@ mod tests {
         assert_eq!(parse(r#"{"type":"command","name":"mic_off"}"#), EngineEvent::Command { name: "mic_off".into() });
         assert!(matches!(parse("kaputt"), EngineEvent::Error { .. }));
         assert!(matches!(parse(r#"{"type":"neu"}"#), EngineEvent::Error { .. }));
+    }
+
+    #[test]
+    fn finds_engine_shipped_next_to_the_app() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join(if cfg!(windows) { "tacira.exe" } else { "tacira" });
+        assert_eq!(bundled_engine(&exe), None);
+        std::fs::create_dir(dir.path().join("engine")).unwrap();
+        let engine = dir.path().join("engine").join(if cfg!(windows) { "tacira-engine.exe" } else { "tacira-engine" });
+        std::fs::write(&engine, b"").unwrap();
+        assert_eq!(bundled_engine(&exe), Some(engine));
     }
 
     #[test]
