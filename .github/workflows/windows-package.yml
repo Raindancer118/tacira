@@ -40,6 +40,10 @@ jobs:
           mv ../packaging/dist/tacira-engine ../packaging/stage/engine
           cp ../client/target/release/tacira.exe ../packaging/stage/
 
+      - name: Every DLL the package needs is in the package (no VC++ redistributable on practice PCs)
+        working-directory: engine
+        run: uv run --frozen --with pefile python ../packaging/check_dlls.py ../packaging/stage
+
       - name: Speech model cache
         uses: actions/cache@v4
         with:
