@@ -1,7 +1,7 @@
 [project]
 name = "tacira-engine"
-version = "0.1.0"
-description = "Add your description here"
+version = "0.2.0"
+description = "Tacira speech recognition engine"
 
 authors = [
     { name = "Raindancer118", email = "tom560stieh@gmail.com" }
@@ -36,4 +36,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+]
+package = [
+    "pyinstaller>=6.11",
 ]
