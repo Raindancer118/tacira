@@ -5,37 +5,40 @@ on:
     tags: ["[0-9]+.[0-9]+.[0-9]+"]
 
 jobs:
-  client:
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-22.04
-            binary: tacira
-            asset: tacira-linux-x86_64
-          - os: windows-latest
-            binary: tacira.exe
-            asset: tacira-windows-x86_64.exe
-    runs-on: ${{ matrix.os }}
+  windows:
+    uses: ./.github/workflows/windows-package.yml
+    with:
+      version: ${{ github.ref_name }}
+
+  linux-client:
+    runs-on: ubuntu-22.04
     defaults:
       run:
         working-directory: client
     steps:
       - uses: actions/checkout@v4
-      - name: Linux build dependencies
-        if: runner.os == 'Linux'
-        run: |
+      - run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libfontconfig1-dev libxkbcommon-dev libxdo-dev
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release
-      - name: Rename binary
-        shell: bash
-        run: cp target/release/${{ matrix.binary }} ${{ matrix.asset }}
+      - run: cargo build --release && cp target/release/tacira tacira-linux-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tacira-linux
+          path: client/tacira-linux-x86_64
+
+  publish:
+    needs: [windows, linux-client]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          draft: true
           name: Tacira ${{ github.ref_name }}
-          files: client/${{ matrix.asset }}
+          files: |
+            Tacira-Setup-*.exe
+            tacira-linux-x86_64

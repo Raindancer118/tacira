@@ -1,0 +1,98 @@
+# Builds the Windows installer (client + frozen engine + Parakeet model) and tests it on a real
+# Windows machine: dictation through the packaged engine, install, start-up test, uninstall.
+name: Windows package
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        type: string
+        default: "0.0.0-dev"
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: client
+
+      - name: Client
+        working-directory: client
+        run: cargo build --release
+
+      - name: Engine (PyInstaller)
+        working-directory: engine
+        shell: bash
+        run: |
+          uv sync --frozen --group package
+          uv run --frozen pyinstaller --noconfirm --distpath ../packaging/dist --workpath ../packaging/build ../packaging/tacira-engine.spec
+          mkdir -p ../packaging/stage
+          mv ../packaging/dist/tacira-engine ../packaging/stage/engine
+          cp ../client/target/release/tacira.exe ../packaging/stage/
+
+      - name: Speech model cache
+        uses: actions/cache@v4
+        with:
+          path: packaging/stage/models/parakeet
+          key: parakeet-tdt-0.6b-v3-int8
+
+      - name: Speech model
+        working-directory: engine
+        shell: bash
+        run: uv run --frozen python -c "from pathlib import Path; from tacira_engine.recognizers import ensure_parakeet; ensure_parakeet(Path('../packaging/stage/models/parakeet'))"
+
+      - name: Dictation through the packaged engine
+        working-directory: client
+        shell: bash
+        env:
+          TACIRA_E2E: "1"
+          TACIRA_ENGINE_BIN: ${{ github.workspace }}\packaging\stage\engine\tacira-engine.exe
+        run: cargo test --release --test pipeline -- --nocapture
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress | Out-Null
+            $iscc = Get-Command "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc.Source /Qp "/DAppVersion=${{ inputs.version }}" packaging\tacira.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install, start-up test, uninstall
+        shell: pwsh
+        run: |
+          $setup = Get-Item packaging\out\Tacira-Setup-*.exe
+          $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/NORESTART','/LOG=install.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content install.log; throw "setup exit $($p.ExitCode)" }
+          $app = "$env:LOCALAPPDATA\Programs\Tacira"
+          foreach ($f in 'tacira.exe','engine\tacira-engine.exe','models\parakeet\encoder-model.int8.onnx') {
+            if (-not (Test-Path "$app\$f")) { throw "missing after install: $f" }
+          }
+          $t = Start-Process "$app\tacira.exe" -ArgumentList '--smoke-test' -Wait -PassThru
+          if ($t.ExitCode -ne 0) {
+            Get-Content "$env:APPDATA\tacira\engine.log" -ErrorAction SilentlyContinue
+            throw "start-up test failed ($($t.ExitCode))"
+          }
+          Write-Host "start-up test ok"
+          $u = Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          Start-Sleep -Seconds 3
+          if (Test-Path "$app\tacira.exe") { throw "uninstall left the app behind" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tacira-windows-installer
+          path: packaging/out/Tacira-Setup-*.exe
+          retention-days: 7
+          compression-level: 0
