@@ -19,7 +19,7 @@ SYSTEM = {
     "netapi32", "wtsapi32", "dnsapi", "normaliz", "credui", "wldap32", "oleacc", "uiautomationcore",
     "ucrtbase", "msvcrt", "combase", "shcore", "winspool.drv", "dxcore", "directml", "ntdll", "cryptbase",
     "bcryptprimitives", "kernelbase", "sechost", "wintrust", "imagehlp", "glu32", "msacm32", "evr", "strmiids",
-    "mfsensorgroup", "dbgeng", "pdh", "wevtapi", "authz", "nvcuda", "msi", "virtdisk", "hhctrl.ocx",
+    "mfsensorgroup", "avicap32", "msvfw32", "dbgeng", "pdh", "wevtapi", "authz", "nvcuda", "msi", "virtdisk", "hhctrl.ocx",
 }
 
 
