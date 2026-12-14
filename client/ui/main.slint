@@ -224,6 +224,7 @@ export component MainWindow inherits Window {
     callback delete-selected();
     callback delete-all();
     callback save-lists();
+    callback import-dragon();
     callback settings-changed();
     callback dark-changed(bool);
 
@@ -553,6 +554,12 @@ export component MainWindow inherits Window {
                         H1 { text: "Wortschatz"; horizontal-stretch: 1; }
                         Text { text: root.lists-status; color: root.lists-status == "Nicht gespeichert" ? Theme.rec : Theme.t3; font-size: 13px; vertical-alignment: center; }
                         Rectangle { width: 12px; }
+                        Btn {
+                            text: "Aus Dragon …";
+                            tooltip: "Dragon-Wortliste übernehmen (Vokabular-Center, Liste als TXT exportieren)";
+                            clicked => { Tip.text = ""; root.import-dragon(); }
+                        }
+                        Rectangle { width: 8px; }
                         Btn { text: "Speichern"; primary: true; clicked => { root.save-lists(); } }
                     }
                     HorizontalLayout {

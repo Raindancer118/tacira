@@ -1,5 +1,6 @@
 pub mod audio;
 pub mod controller;
+pub mod dragon;
 pub mod engine;
 pub mod history;
 pub mod inject;

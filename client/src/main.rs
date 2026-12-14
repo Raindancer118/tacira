@@ -710,6 +710,33 @@ fn main() -> anyhow::Result<()> {
         m.set_lists_status(status.into());
     });
     let a = app.clone();
+    main_win.on_import_dragon(move || {
+        let Some(m) = a.main.upgrade() else { return };
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Dragon-Wortliste übernehmen")
+            .add_filter("Dragon-Wortliste", &["txt"])
+            .pick_file()
+        else {
+            return;
+        };
+        let status = match std::fs::read(&path) {
+            Ok(bytes) => {
+                let list = tacira_lib::dragon::parse(&tacira_lib::dragon::decode(&bytes));
+                let (vocab, repl, added) =
+                    tacira_lib::dragon::merge(&m.get_vocabulary(), &m.get_replacements(), &list);
+                log::info!("dragon import: {} entries, {added} new", list.words.len());
+                m.set_vocabulary(vocab.into());
+                m.set_replacements(repl.into());
+                if added == 0 { "Nichts Neues in der Liste" } else { "Nicht gespeichert" }
+            }
+            Err(e) => {
+                log::error!("dragon import {}: {e}", path.display());
+                "Datei nicht lesbar"
+            }
+        };
+        m.set_lists_status(status.into());
+    });
+    let a = app.clone();
     main_win.on_settings_changed(move || {
         let Some(m) = a.main.upgrade() else { return };
         a.settings_from_ui(&m);

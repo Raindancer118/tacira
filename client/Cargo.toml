@@ -32,6 +32,7 @@ dirs = { version = "7.0.0", default-features = false }
 arboard = { version = "3.7.0", features = ["wayland-data-control"] }
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 png = "0.18.1"
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "pollster"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
