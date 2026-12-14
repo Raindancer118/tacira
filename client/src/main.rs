@@ -799,5 +799,16 @@ fn main() -> anyhow::Result<()> {
     drop(hotkeys);
     drop(overlay);
     drop(main_win);
-    std::process::exit(exit_code.load(Ordering::SeqCst));
+    let code = exit_code.load(Ordering::SeqCst);
+    // exit() runs the GL driver's atexit teardown while Slint's Wayland clipboard thread still reads
+    // the display: SIGSEGV in wl_display_read_events in about every second run. Everything of ours is
+    // already shut down, so leave without the atexit handlers.
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+        unsafe { libc::_exit(code) }
+    }
+    #[cfg(not(unix))]
+    std::process::exit(code);
 }
