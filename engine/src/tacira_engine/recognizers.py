@@ -4,6 +4,7 @@ import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
+from pathlib import Path
 
 import numpy as np
 from rapidfuzz import fuzz
@@ -13,12 +14,30 @@ from .transcriber import Result
 log = logging.getLogger(__name__)
 
 PARAKEET = "nemo-parakeet-tdt-0.6b-v3"
+PARAKEET_REPO = "istupakov/parakeet-tdt-0.6b-v3-onnx"
+PARAKEET_FILES = ["config.json", "vocab.txt", "nemo128.onnx", "encoder-model.int8.onnx", "decoder_joint-model.int8.onnx"]
+
+
+def ensure_parakeet(target: Path) -> Path:
+    """Downloads the int8 model (~670 MB) once. onnx-asr treats any existing directory as a finished model,
+    so the download goes to a side directory (resumable) and only a complete one gets the real name."""
+    if (target / "config.json").exists():
+        return target
+    from huggingface_hub import snapshot_download
+
+    part = target.with_name(target.name + ".part")
+    log.info("downloading speech model to %s", target)
+    snapshot_download(repo_id=PARAKEET_REPO, allow_patterns=PARAKEET_FILES, local_dir=part)
+    part.rename(target)
+    return target
 
 
 class ParakeetRecognizer:
     def __init__(self, model: str = PARAKEET, path: str | None = None):
         import onnx_asr
 
+        if path:
+            ensure_parakeet(Path(path))
         self.model = onnx_asr.load_model(model, path, quantization="int8")
         self.lock = threading.Lock()
         log.info("parakeet loaded")
@@ -148,15 +167,18 @@ def build(settings):
     if choice == "auto":
         choice = "hybrid" if cuda_available() else "parakeet"
     log.info("recognizer: %s", choice)
+    from .config import parakeet_dir
+
+    parakeet = str(parakeet_dir(settings))
     if choice == "parakeet":
-        return ParakeetRecognizer()
+        return ParakeetRecognizer(path=parakeet)
     if choice == "canary":
-        return HybridRecognizer(ParakeetRecognizer(), CanaryRecognizer(settings.language))
+        return HybridRecognizer(ParakeetRecognizer(path=parakeet), CanaryRecognizer(settings.language))
     from .transcriber import Transcriber
 
     whisper = Transcriber(settings.model, settings.device, settings.compute_type, settings.language)
     if choice == "whisper":
         return whisper
     if choice == "hybrid":
-        return HybridRecognizer(ParakeetRecognizer(), whisper)
+        return HybridRecognizer(ParakeetRecognizer(path=parakeet), whisper)
     raise ValueError(f"unknown recognizer {settings.recognizer!r} (auto, hybrid, whisper, parakeet, canary)")

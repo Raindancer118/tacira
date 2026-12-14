@@ -97,3 +97,28 @@ def test_hybrid_hands_out_backup_before_the_accurate_result():
     order.append(("final", r.text))
     assert order[0] == ("backup", "schnell")
     assert order[-1][0] == "final"
+
+
+def test_parakeet_download_lands_complete_or_not_at_all(tmp_path, monkeypatch):
+    import huggingface_hub
+
+    from tacira_engine.recognizers import ensure_parakeet
+
+    calls = []
+
+    def fake_download(repo_id, allow_patterns, local_dir):
+        calls.append((repo_id, allow_patterns))
+        if len(calls) == 1:
+            (tmp_path / "parakeet.part").mkdir()
+            raise OSError("network gone")
+        (tmp_path / "parakeet.part" / "config.json").write_text("{}")
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", fake_download)
+    target = tmp_path / "parakeet"
+    with pytest.raises(OSError):
+        ensure_parakeet(target)
+    assert not target.exists(), "a broken download must not look like a model"
+    assert ensure_parakeet(target) == target
+    assert (target / "config.json").exists()
+    assert ensure_parakeet(target) == target and len(calls) == 2, "an existing model is not fetched again"
+    assert "encoder-model.int8.onnx" in calls[0][1]
