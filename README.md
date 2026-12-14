@@ -5,7 +5,11 @@ Live-Diktat für Arztpraxen, läuft vollständig lokal. Sprache geht nie ins Net
 - `engine/` – Spracherkennung (Python): Pausen-Erkennung, Whisper/Parakeet, Fachwort-Korrektur, Sprachbefehle. Lokaler WebSocket-Dienst.
 - `client/` – Desktop-App (Rust + Slint, natives Fenster ohne Webview): Mikrofon, Diktatfenster, Texteingabe in jedes Programm.
 
-## Client starten
+## Windows installieren
+
+`Tacira-Setup-<version>.exe` von der [Releases-Seite](https://github.com/Raindancer118/tacira/releases) laden und ausführen. Braucht keine Adminrechte, Spracherkennung und Modell (~700 MB) sind dabei, danach läuft alles offline. Ohne NVIDIA-GPU erkennt Parakeet allein (etwas ungenauer als Whisper + Parakeet). Diktate und Einstellungen liegen in `%APPDATA%\tacira` und bleiben beim Deinstallieren erhalten. Mikrofon an/aus: Strg+Alt+D.
+
+## Client starten (Entwicklung)
 
 ```
 cd client
@@ -57,4 +61,6 @@ TACIRA_SKIP_MODEL=1 uv run pytest       # nur schnelle Tests
 
 Fachwortschatz zum Teil aus der ICD-10-GM, Alphabetisches Verzeichnis, herausgegeben vom Bundesinstitut für Arzneimittel und Medizinprodukte (BfArM) im Auftrag des Bundesministeriums für Gesundheit (BMG), unter Verwendung der maschinenlesbaren Fassung des BfArM. Das Alphabetische Verzeichnis entstand auf der Basis des Diagnosenthesaurus des Zentralinstituts für die kassenärztliche Versorgung in der Bundesrepublik Deutschland (Zi). Übernommen werden nur einzelne Wörter (`engine/tools/build_lexicon.py`), nicht die Klassifikation.
 
-© 2026 Tom Stieh. Alle Rechte vorbehalten.
+## Lizenz
+
+© 2026 Tom Stieh. [PolyForm Noncommercial 1.0.0](LICENSE.md): Nutzen, Ändern und Weitergeben sind für nichtkommerzielle Zwecke frei. Der Einsatz in einer Praxis oder Firma braucht eine eigene Lizenz, bitte melden. Fremde Bestandteile: [THIRD-PARTY.md](THIRD-PARTY.md).
